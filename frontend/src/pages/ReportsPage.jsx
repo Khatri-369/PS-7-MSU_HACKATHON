@@ -1,113 +1,553 @@
-import { useState } from 'react';
-import { Download, FileText } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  CheckCircle2,
+  Download,
+  FileText,
+  Printer,
+  ScanSearch,
+  ShieldAlert,
+} from 'lucide-react';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import Card from '../components/common/Card.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
-import SampleDataBanner from '../components/common/SampleDataBanner.jsx';
-import { SAMPLE_REPORTS } from '../data/sampleForensicData.js';
+import {
+  deriveRecommendedActions,
+  exportForensicPdf,
+} from '../utils/forensicPdfExport.js';
+import {
+  getCaseMetadata,
+  getSavedDemoScans,
+  getSavedScans,
+  saveCaseMetadata,
+} from '../utils/scanSession.js';
+
+const INVESTIGATION_STATUSES = [
+  'Open',
+  'In Review',
+  'Escalated',
+  'Closed - Confirmed Threat',
+  'Closed - False Positive',
+];
+
+function getRiskTone(category) {
+  if (category === 'CRITICAL' || category === 'HIGH') return 'danger';
+  if (category === 'MEDIUM') return 'warning';
+  return 'success';
+}
+
+function getAuthTone(status) {
+  if (status === 'PASS') return 'success';
+  if (status === 'FAIL') return 'danger';
+  if (status === 'NONE') return 'neutral';
+  return 'warning';
+}
 
 export default function ReportsPage() {
-  const [selectedReport, setSelectedReport] = useState(SAMPLE_REPORTS[0]);
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const realScans = useMemo(() => getSavedScans(), []);
+  const demoScans = useMemo(() => getSavedDemoScans(), []);
+  const allScans = useMemo(
+    () => [...realScans, ...demoScans],
+    [realScans, demoScans]
+  );
 
-  function handleDownloadJson(report) {
-    const blob = new Blob([JSON.stringify(report, null, 2)], {
-      type: 'application/json',
+  const requestedId = searchParams.get('case');
+  const activeScan = useMemo(() => {
+    if (allScans.length === 0) return null;
+    return (
+      allScans.find((s) => s.investigationId === requestedId) || allScans[0]
+    );
+  }, [allScans, requestedId]);
+
+  const [status, setStatus] = useState('Open');
+  const [analystNotes, setAnalystNotes] = useState('');
+  const [notesSavedNotice, setNotesSavedNotice] = useState(false);
+
+  useEffect(() => {
+    if (!activeScan?.investigationId) return;
+    const meta = getCaseMetadata(activeScan.investigationId);
+    setStatus(meta.status || 'Open');
+    setAnalystNotes(meta.analystNotes || '');
+  }, [activeScan?.investigationId]);
+
+  function handleSaveNotesAndStatus(nextStatus = status, nextNotes = analystNotes) {
+    if (!activeScan?.investigationId) return;
+    saveCaseMetadata(activeScan.investigationId, {
+      status: nextStatus,
+      analystNotes: nextNotes,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${report.id}-sample-report.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    setNotesSavedNotice(true);
+    setTimeout(() => setNotesSavedNotice(false), 2000);
   }
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Forensic Reports"
-        subtitle="Structured incident dossiers and chain-of-custody summaries for institutional and legal review."
-        badgeText="Sample Reports"
-      />
+  if (!activeScan) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Email Forensic Investigation Report"
+          subtitle="Structured incident dossier generated strictly from real scanned .eml results."
+        />
 
-      <SampleDataBanner />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card
-          className="lg:col-span-2"
-          title="Available Forensic Dossiers"
-          subtitle="Select a sample report to preview or download JSON metadata"
-        >
-          <div className="space-y-3">
-            {SAMPLE_REPORTS.map((rep) => (
-              <div
-                key={rep.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-4 transition-colors sm:flex-row sm:items-center ${
-                  selectedReport.id === rep.id
-                    ? 'border-purple-500/50 bg-purple-950/20'
-                    : 'border-sentinel-border bg-sentinel-bg/60 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <FileText className="mt-0.5 h-5 w-5 shrink-0 text-blue-400" />
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      {rep.title}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      {rep.id} • {rep.createdAt} • {rep.casesIncluded} cases
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setSelectedReport(rep)}
-                  >
-                    Preview
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => handleDownloadJson(rep)}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Export
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card title="Report Preview" subtitle={selectedReport.id}>
-          <div className="space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Status</span>
-              <Badge tone="success">{selectedReport.status}</Badge>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Format</span>
-              <span className="text-slate-200">{selectedReport.format}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400">Cases Included</span>
-              <span className="text-slate-200">
-                {selectedReport.casesIncluded}
-              </span>
-            </div>
-            <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/80 p-3 text-slate-300">
-              This preview summarizes sample forensic findings, authentication
-              verdicts, and relay-chain provenance for{' '}
-              <span className="font-semibold text-white">
-                {selectedReport.title}
-              </span>
-              .
-            </div>
+        <Card>
+          <div className="flex flex-col items-center justify-center py-14 text-center">
+            <FileText className="mb-3 h-10 w-10 text-slate-600" />
+            <h2 className="text-base font-semibold text-white">
+              No Scanned Email Selected
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-slate-400">
+              Scan an .eml file in the Email Scanner first. Reports are generated
+              exclusively from actual backend scan results and never use
+              fabricated evidence.
+            </p>
+            <Button className="mt-5" onClick={() => navigate('/scanner')}>
+              <ScanSearch className="h-4 w-4" />
+              Go to Email Scanner
+            </Button>
           </div>
         </Card>
       </div>
+    );
+  }
+
+  const ext = activeScan.headerForensics?.extracted || {};
+  const auth = activeScan.headerForensics?.authentication || {};
+  const urlResults = activeScan.urlIntelligence?.results || [];
+  const attachments = activeScan.attachmentFilenames || [];
+  const scoreData = activeScan.threatScore || {};
+  const reasons = scoreData.breakdown?.reasons || [];
+  const recommendedActions = deriveRecommendedActions(activeScan);
+
+  return (
+    <div className="space-y-6">
+      <div className="no-print">
+        <PageHeader
+          title="Email Forensic Investigation Report"
+          subtitle={`Investigation ${activeScan.investigationId} • Generated from backend scan telemetry`}
+          badgeText={scoreData.riskCategory || 'LOW'}
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => window.print()}
+              >
+                <Printer className="h-4 w-4" />
+                Print Report
+              </Button>
+              <Button
+                onClick={() =>
+                  exportForensicPdf(activeScan, { status, analystNotes })
+                }
+              >
+                <Download className="h-4 w-4" />
+                Download PDF Report
+              </Button>
+            </>
+          }
+        />
+      </div>
+
+      {/* Scan Switcher (separating Real Investigations from Demo Samples) */}
+      {(realScans.length > 0 || demoScans.length > 0) && (
+        <div className="no-print flex flex-wrap items-center gap-2">
+          {realScans.length > 0 && (
+            <>
+              <span className="text-xs font-medium text-slate-400">
+                Real Scans:
+              </span>
+              {realScans.map((scan) => (
+                <Button
+                  key={scan.investigationId}
+                  size="sm"
+                  variant={
+                    scan.investigationId === activeScan.investigationId
+                      ? 'primary'
+                      : 'secondary'
+                  }
+                  onClick={() => setSearchParams({ case: scan.investigationId })}
+                >
+                  {scan.investigationId}
+                </Button>
+              ))}
+            </>
+          )}
+          {demoScans.length > 0 && (
+            <>
+              <span className="ml-2 text-xs font-medium text-purple-300">
+                Demo Samples:
+              </span>
+              {demoScans.map((scan) => (
+                <Button
+                  key={scan.investigationId}
+                  size="sm"
+                  variant={
+                    scan.investigationId === activeScan.investigationId
+                      ? 'primary'
+                      : 'secondary'
+                  }
+                  onClick={() => setSearchParams({ case: scan.investigationId })}
+                >
+                  {scan.investigationId} (Demo)
+                </Button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Case Header & Score Summary */}
+      <Card
+        className="print-surface"
+        title={`Case ${activeScan.investigationId}`}
+        subtitle={`Scanned at ${activeScan.scannedAt ? new Date(activeScan.scannedAt).toUTCString() : 'N/A'}`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {activeScan.isDemo && (
+              <Badge tone="purple">DEMO SAMPLE DATA</Badge>
+            )}
+            <Badge tone="info">Status: {status}</Badge>
+            <Badge tone={getRiskTone(scoreData.riskCategory)}>
+              {scoreData.riskCategory || 'LOW'} ({scoreData.riskScore ?? 0}/100)
+            </Badge>
+          </div>
+        }
+      >
+        <div className="grid gap-4 text-xs sm:grid-cols-4">
+          <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+            <span className="text-slate-400">Overall Threat Score</span>
+            <p className="mt-1 text-xl font-bold text-white">
+              {scoreData.riskScore ?? 0}/100
+            </p>
+          </div>
+          <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+            <span className="text-slate-400">Risk Classification</span>
+            <p className="mt-1 text-xl font-bold text-purple-300">
+              {scoreData.riskCategory || 'LOW'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+            <span className="text-slate-400">Technical / Verified</span>
+            <p className="mt-1 text-xl font-bold text-blue-300">
+              +{scoreData.breakdown?.verifiedTechnicalScore ?? 0} pts
+            </p>
+          </div>
+          <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+            <span className="text-slate-400">AI Contribution</span>
+            <p className="mt-1 text-xl font-bold text-slate-200">
+              +{scoreData.breakdown?.aiContributionScore ?? 0} pts
+            </p>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-300">
+          {scoreData.analystExplanation}
+        </p>
+      </Card>
+
+      {/* 1. Email Metadata & 2. Sender Authentication */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="print-surface" title="1. Email Metadata">
+          <dl className="space-y-2 text-xs">
+            {[
+              ['Subject', activeScan.subject],
+              ['Sender (From)', activeScan.sender || 'N/A'],
+              ['Recipient (To)', activeScan.recipient || 'N/A'],
+              ['Reply-To', activeScan.replyTo || 'N/A'],
+              [
+                'Date',
+                activeScan.date
+                  ? new Date(activeScan.date).toUTCString()
+                  : 'N/A',
+              ],
+              ['Message-ID', activeScan.messageId || 'N/A'],
+              ['Sender Domain', ext.senderDomain || 'N/A'],
+              ['Return-Path', ext.returnPath || 'N/A'],
+              [
+                'Source File',
+                `${activeScan.fileName || 'N/A'} (${activeScan.fileSize ?? 0} bytes)`,
+              ],
+            ].map(([label, val]) => (
+              <div
+                key={label}
+                className="flex flex-col justify-between gap-1 border-b border-sentinel-border/60 pb-1.5 sm:flex-row"
+              >
+                <dt className="text-slate-400">{label}</dt>
+                <dd className="break-all font-mono text-slate-200 sm:text-right">
+                  {val}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+
+        <Card
+          className="print-surface"
+          title="2. Sender Authentication Results"
+          subtitle="Header-reported MTA claims (not cryptographically verified offline)"
+        >
+          <div className="space-y-3 text-xs">
+            {['spf', 'dkim', 'dmarc'].map((mech) => (
+              <div
+                key={mech}
+                className="flex items-center justify-between rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3"
+              >
+                <div>
+                  <span className="font-semibold uppercase text-slate-200">
+                    {mech}
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Source: {auth[mech]?.sourceHeader || 'none'} (raw:{' '}
+                    {auth[mech]?.rawStatus || 'absent'})
+                  </p>
+                </div>
+                <Badge tone={getAuthTone(auth[mech]?.status)}>
+                  {auth[mech]?.status || 'UNKNOWN'}
+                </Badge>
+              </div>
+            ))}
+            <p className="text-[11px] text-slate-400">
+              {activeScan.headerForensics?.summary?.epistemicNote}
+            </p>
+          </div>
+        </Card>
+      </div>
+
+      {/* 3. URL Analysis & 4. Attachment Information */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card
+          className="print-surface"
+          title="3. URL Analysis Results"
+          subtitle={`${urlResults.length} URL(s) inspected`}
+        >
+          {urlResults.length > 0 ? (
+            <div className="space-y-2.5 text-xs">
+              {urlResults.map((u) => (
+                <div
+                  key={u.url}
+                  className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-slate-200">
+                      {u.domain} ({u.protocol.toUpperCase()})
+                    </span>
+                    <div className="flex gap-1.5">
+                      <Badge
+                        tone={getRiskTone(u.riskLevel.toUpperCase())}
+                      >
+                        {u.riskLevel}
+                      </Badge>
+                      <Badge
+                        tone={
+                          u.threatIntel?.status === 'malicious'
+                            ? 'danger'
+                            : u.threatIntel?.status === 'not-listed'
+                            ? 'success'
+                            : 'neutral'
+                        }
+                      >
+                        URLhaus: {u.threatIntel?.status || 'unavailable'}
+                      </Badge>
+                    </div>
+                  </div>
+                  <p className="mt-1 break-all font-mono text-[11px] text-purple-300">
+                    {u.url}
+                  </p>
+                  <p className="mt-1 text-slate-300">
+                    {(u.detectionReasons || []).join('; ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              No HTTP/HTTPS URLs detected in this email.
+            </p>
+          )}
+        </Card>
+
+        <Card
+          className="print-surface"
+          title="4. Attachment Information"
+          subtitle="Metadata only — attachments are never executed"
+        >
+          {attachments.length > 0 ? (
+            <ul className="space-y-2 text-xs">
+              {attachments.map((name, idx) => (
+                <li
+                  key={`${name}-${idx}`}
+                  className="flex items-center justify-between rounded-lg border border-sentinel-border bg-sentinel-bg/70 px-3 py-2 font-mono text-slate-200"
+                >
+                  <span>{name}</span>
+                  <Badge tone="neutral">Metadata Only</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-400">
+              No attachments present in this email.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      {/* 5. AI Threat Analysis */}
+      <Card
+        className="print-surface"
+        title="5. AI Threat Analysis"
+        subtitle="AI behavioral assessment (strictly separated from verified technical findings)"
+        action={
+          activeScan.aiAnalysis?.status === 'completed' ? (
+            <Badge
+              tone={
+                activeScan.aiAnalysis.result?.classification === 'PHISHING'
+                  ? 'danger'
+                  : activeScan.aiAnalysis.result?.classification === 'SUSPICIOUS'
+                  ? 'warning'
+                  : 'success'
+              }
+            >
+              {activeScan.aiAnalysis.result?.classification}
+            </Badge>
+          ) : (
+            <Badge tone="neutral">Unavailable</Badge>
+          )
+        }
+      >
+        {activeScan.aiAnalysis?.status === 'completed' &&
+        activeScan.aiAnalysis?.result ? (
+          <div className="space-y-3 text-xs">
+            <p className="text-slate-200">
+              {activeScan.aiAnalysis.result.summary}
+            </p>
+            <p className="text-slate-400">
+              Confidence: {activeScan.aiAnalysis.result.confidence}% • AI Risk
+              Score: {activeScan.aiAnalysis.result.risk_score}/100
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">
+            {activeScan.aiAnalysis?.reason ||
+              'AI analysis was unavailable during this scan.'}
+          </p>
+        )}
+      </Card>
+
+      {/* 6. Evidence Supporting Every Finding & 7. Recommended Actions */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card
+          className="print-surface"
+          title="6. Evidence Supporting Every Finding"
+          subtitle="Deterministic scoring rules and observed evidence"
+        >
+          {reasons.length > 0 ? (
+            <ul className="space-y-2 text-xs">
+              {reasons.map((r) => (
+                <li
+                  key={r.ruleId}
+                  className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-blue-300">{r.ruleId}</span>
+                    <Badge
+                      tone={
+                        r.evidenceType === 'verified-malicious'
+                          ? 'danger'
+                          : r.evidenceType === 'ai-suspicion'
+                          ? 'purple'
+                          : 'warning'
+                      }
+                    >
+                      +{r.points} pts ({r.evidenceType})
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-slate-200">{r.reason}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-400">
+              No threat scoring rules were triggered.
+            </p>
+          )}
+        </Card>
+
+        <Card
+          className="print-surface"
+          title="7. Recommended Actions"
+          subtitle="Derived from actual technical and AI findings"
+        >
+          <ul className="space-y-2 text-xs">
+            {recommendedActions.map((act) => (
+              <li
+                key={act}
+                className="flex items-start gap-2 rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3 text-slate-200"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-purple-400" />
+                <span>{act}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      {/* 8. Analyst Notes & Investigation Status */}
+      <Card
+        className="print-surface"
+        title="8. Analyst Notes & Investigation Status"
+        subtitle="Included in PDF export and printed report"
+      >
+        <div className="space-y-4 text-xs">
+          <div>
+            <label className="mb-1.5 block font-medium text-slate-300">
+              Investigation Status
+            </label>
+            <select
+              value={status}
+              onChange={(e) => {
+                const next = e.target.value;
+                setStatus(next);
+                handleSaveNotesAndStatus(next, analystNotes);
+              }}
+              className="w-full max-w-xs rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-sm text-slate-100 focus:border-purple-500 focus:outline-none"
+            >
+              {INVESTIGATION_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block font-medium text-slate-300">
+              Analyst Notes
+            </label>
+            <textarea
+              rows={4}
+              value={analystNotes}
+              onChange={(e) => setAnalystNotes(e.target.value)}
+              placeholder="Document containment actions, escalation tickets, or forensic observations..."
+              className="w-full rounded-lg border border-sentinel-border bg-sentinel-bg p-3 text-sm text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="no-print flex items-center justify-end gap-3">
+            {notesSavedNotice && (
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <CheckCircle2 className="h-4 w-4" />
+                Saved to session
+              </span>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => handleSaveNotesAndStatus(status, analystNotes)}
+            >
+              Save Analyst Notes
+            </Button>
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }

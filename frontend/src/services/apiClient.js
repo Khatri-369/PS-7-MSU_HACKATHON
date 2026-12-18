@@ -14,11 +14,15 @@ export class ApiError extends Error {
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
   const isFormData = options.body instanceof FormData;
+  const authToken = localStorage.getItem('mailsentinel_auth_token') || '';
+
+  const authHeader = authToken ? { Authorization: `Bearer ${authToken}` } : {};
 
   const headers = isFormData
-    ? { ...(options.headers || {}) }
+    ? { ...authHeader, ...(options.headers || {}) }
     : {
         'Content-Type': 'application/json',
+        ...authHeader,
         ...(options.headers || {}),
       };
 
@@ -65,6 +69,12 @@ export const apiClient = {
       ...options,
       method: 'POST',
       body: body instanceof FormData ? body : JSON.stringify(body),
+    }),
+  put: (endpoint, body, options = {}) =>
+    request(endpoint, {
+      ...options,
+      method: 'PUT',
+      body: JSON.stringify(body),
     }),
 };
 

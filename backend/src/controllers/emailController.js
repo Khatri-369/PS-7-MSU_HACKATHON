@@ -1,6 +1,24 @@
 import { AppError } from '../middleware/errorHandler.js';
+import { analyzeEmailWithAi } from '../services/aiService.js';
 import { parseRawEmail, scanEmlFile } from '../services/emailParserService.js';
-import { listEmailAnalyses } from '../services/supabaseService.js';
+import {
+  getInvestigationById,
+  listEmailAnalyses,
+  saveScanToDatabase,
+  upsertAnalystNote,
+} from '../services/supabaseService.js';
+
+export async function analyzeEmailAiEndpoint(req, res, next) {
+  try {
+    const analysis = await analyzeEmailWithAi(req.body);
+    res.status(200).json({
+      success: true,
+      data: analysis,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 export async function scanUploadedEmail(req, res, next) {
   try {
@@ -17,9 +35,21 @@ export async function scanUploadedEmail(req, res, next) {
       size: req.file.size,
     });
 
+    let persistence = { persisted: false };
+    if (req.user?.id) {
+      try {
+        persistence = await saveScanToDatabase(req.user, result);
+      } catch (dbErr) {
+        persistence = { persisted: false, reason: dbErr.message };
+      }
+    }
+
     res.status(200).json({
       success: true,
-      data: result,
+      data: {
+        ...result,
+        persistence,
+      },
     });
   } catch (error) {
     next(error);
@@ -45,10 +75,63 @@ export async function previewParsedEmail(req, res, next) {
 
 export async function getRecentAnalyses(req, res, next) {
   try {
-    const analyses = await listEmailAnalyses();
+    const {
+      page,
+      limit,
+      search,
+      classification,
+      minRiskScore,
+      maxRiskScore,
+      dateFrom,
+      dateTo,
+    } = req.query;
+
+    const result = await listEmailAnalyses({
+      userId: req.user.id,
+      page,
+      limit,
+      search,
+      classification,
+      minRiskScore,
+      maxRiskScore,
+      dateFrom,
+      dateTo,
+    });
+
     res.status(200).json({
       success: true,
-      data: analyses,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getInvestigationDetail(req, res, next) {
+  try {
+    const detail = await getInvestigationById(
+      req.user.id,
+      req.params.investigationId
+    );
+    res.status(200).json({
+      success: true,
+      data: detail,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateInvestigationNote(req, res, next) {
+  try {
+    const updated = await upsertAnalystNote(
+      req.user.id,
+      req.params.investigationId,
+      req.body
+    );
+    res.status(200).json({
+      success: true,
+      data: updated,
     });
   } catch (error) {
     next(error);

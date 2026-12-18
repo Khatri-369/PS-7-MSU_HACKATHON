@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  CheckCircle2,
+  FileBarChart2,
   FileCheck2,
   FileUp,
   Link2,
@@ -7,6 +10,7 @@ import {
   Paperclip,
   ScanSearch,
   Server,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import Badge from '../components/common/Badge.jsx';
@@ -15,7 +19,9 @@ import Card from '../components/common/Card.jsx';
 import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
+import { DEMO_SAMPLE_EMAILS } from '../data/demoSampleEmails.js';
 import { scanEmlFile } from '../services/emailApi.js';
+import { saveDemoScanResult, saveScanResult } from '../utils/scanSession.js';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -41,11 +47,15 @@ function getSeverityTone(severity) {
 }
 
 export default function EmailScannerPage() {
+  const navigate = useNavigate();
   const fileInputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [isDemoFile, setIsDemoFile] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [scanStage, setScanStage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [error, setError] = useState('');
   const [scanResult, setScanResult] = useState(null);
   const [activeBodyTab, setActiveBodyTab] = useState('text');
@@ -65,23 +75,34 @@ export default function EmailScannerPage() {
     return '';
   }
 
-  function handleSelectFile(file) {
+  function handleSelectFile(file, demoFlag = false) {
     const validationError = validateFile(file);
     if (validationError) {
       setError(validationError);
       setSelectedFile(null);
+      setIsDemoFile(false);
       setScanResult(null);
       return;
     }
 
     setError('');
+    setSuccessMessage('');
     setScanResult(null);
     setSelectedFile(file);
+    setIsDemoFile(demoFlag);
+  }
+
+  function handleRunDemoSample(sample) {
+    const file = new File([sample.emlContent], sample.fileName, {
+      type: 'message/rfc822',
+    });
+    handleSelectFile(file, true);
+    executeScan(file, true);
   }
 
   function handleFileInputChange(e) {
     const file = e.target.files?.[0];
-    if (file) handleSelectFile(file);
+    if (file) handleSelectFile(file, false);
     e.target.value = '';
   }
 
@@ -107,37 +128,67 @@ export default function EmailScannerPage() {
 
   function handleRemoveFile() {
     setSelectedFile(null);
+    setIsDemoFile(false);
     setScanResult(null);
+    setSuccessMessage('');
     setError('');
     setProgress(0);
+    setScanStage('');
   }
 
-  async function handleScanEmail() {
-    if (!selectedFile) {
+  async function executeScan(fileToScan = selectedFile, demoMode = isDemoFile) {
+    if (!fileToScan) {
       setError('Please upload a .eml file before scanning.');
       return;
     }
 
     setScanning(true);
     setError('');
+    setSuccessMessage('');
     setScanResult(null);
-    setProgress(25);
+    setProgress(20);
+    setScanStage('Validating .eml structure & uploading...');
 
     const progressTimer = setInterval(() => {
-      setProgress((prev) => (prev < 85 ? prev + 15 : prev));
-    }, 200);
+      setProgress((prev) => {
+        if (prev < 45) {
+          setScanStage('Parsing headers, attachments & URLs...');
+          return prev + 15;
+        }
+        if (prev < 85) {
+          setScanStage('Running header forensics, URLhaus & threat scoring...');
+          return prev + 15;
+        }
+        return prev;
+      });
+    }, 220);
 
     try {
-      const data = await scanEmlFile(selectedFile);
+      const data = await scanEmlFile(fileToScan);
+      const tagged = { ...data, isDemo: demoMode };
       setProgress(100);
-      setScanResult(data);
+      setScanStage('Scan complete.');
+      if (demoMode) {
+        saveDemoScanResult(tagged);
+      } else {
+        saveScanResult(tagged);
+      }
+      setScanResult(tagged);
+      setSuccessMessage(
+        `${demoMode ? '[DEMO MODE] ' : ''}Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).`
+      );
     } catch (err) {
       setError(err.message || 'Failed to scan the uploaded .eml file.');
       setProgress(0);
+      setScanStage('');
     } finally {
       clearInterval(progressTimer);
       setScanning(false);
     }
+  }
+
+  function handleScanEmail() {
+    return executeScan(selectedFile, isDemoFile);
   }
 
   return (
@@ -155,6 +206,63 @@ export default function EmailScannerPage() {
           onDismiss={() => setError('')}
         />
       )}
+
+      {successMessage && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{successMessage}</span>
+          </div>
+          {scanResult?.isDemo && (
+            <Badge tone="purple">Demo Sample (Separate from Real Cases)</Badge>
+          )}
+        </div>
+      )}
+
+      {/* Guided Demonstration Mode */}
+      <Card
+        title="Guided Demonstration Mode"
+        subtitle="Run clearly labelled sample .eml cases through the live forensic pipeline (kept separate from real investigations)"
+        action={
+          <Badge tone="purple">
+            <Sparkles className="h-3.5 w-3.5" />
+            Hackathon Demo
+          </Badge>
+        }
+      >
+        <div className="grid gap-3 md:grid-cols-3">
+          {DEMO_SAMPLE_EMAILS.map((sample) => (
+            <div
+              key={sample.id}
+              className="flex flex-col justify-between gap-3 rounded-xl border border-sentinel-border bg-sentinel-bg/70 p-4"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-white">
+                    {sample.label}
+                  </span>
+                  <Badge tone={sample.tone}>{sample.badge}</Badge>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                  {sample.description}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={scanning}
+                onClick={() => handleRunDemoSample(sample)}
+              >
+                <ScanSearch className="h-3.5 w-3.5" />
+                Run Demo Scan
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       {/* Upload & Controls Card */}
       <Card
@@ -241,7 +349,7 @@ export default function EmailScannerPage() {
           <div className="mt-4 space-y-2 rounded-xl border border-purple-500/30 bg-purple-950/20 p-4">
             <div className="flex items-center justify-between text-xs">
               <LoadingSpinner
-                label="Uploading, validating, and parsing .eml structure..."
+                label={scanStage || 'Uploading, validating, and parsing .eml structure...'}
                 size="sm"
               />
               <span className="font-mono text-purple-300">{progress}%</span>
@@ -259,6 +367,104 @@ export default function EmailScannerPage() {
       {/* Parsed Results */}
       {scanResult && (
         <div className="space-y-6">
+          {/* Deterministic Threat Score Card */}
+          {scanResult.threatScore && (
+            <Card
+              title="Deterministic Threat Score"
+              subtitle={scanResult.threatScore.analystExplanation}
+              action={
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    tone={
+                      scanResult.threatScore.riskCategory === 'CRITICAL' ||
+                      scanResult.threatScore.riskCategory === 'HIGH'
+                        ? 'danger'
+                        : scanResult.threatScore.riskCategory === 'MEDIUM'
+                        ? 'warning'
+                        : 'success'
+                    }
+                  >
+                    {scanResult.threatScore.riskCategory} (
+                    {scanResult.threatScore.riskScore}/100)
+                  </Badge>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      navigate(`/reports?case=${scanResult.investigationId}`)
+                    }
+                  >
+                    <FileBarChart2 className="h-3.5 w-3.5" />
+                    Full Forensic Report
+                  </Button>
+                </div>
+              }
+            >
+              <div className="space-y-4 text-xs">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                    <span className="text-slate-400">Overall Risk Score</span>
+                    <p className="mt-1 text-lg font-bold text-white">
+                      {scanResult.threatScore.riskScore}/100
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                    <span className="text-slate-400">
+                      Technical / Verified Score
+                    </span>
+                    <p className="mt-1 text-lg font-bold text-blue-300">
+                      +{scanResult.threatScore.breakdown?.verifiedTechnicalScore ?? 0} pts
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                    <span className="text-slate-400">
+                      AI Behavioral Contribution
+                    </span>
+                    <p className="mt-1 text-lg font-bold text-purple-300">
+                      +{scanResult.threatScore.breakdown?.aiContributionScore ?? 0} pts
+                    </p>
+                  </div>
+                </div>
+
+                {scanResult.threatScore.breakdown?.reasons?.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="font-semibold uppercase tracking-wider text-slate-400">
+                      Contributing Scoring Rules
+                    </p>
+                    {scanResult.threatScore.breakdown.reasons.map((item) => (
+                      <div
+                        key={item.ruleId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sentinel-border bg-sentinel-bg/60 px-3 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono text-[11px] text-blue-300">
+                            {item.ruleId}
+                          </span>
+                          <p className="text-slate-200">{item.reason}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            tone={
+                              item.evidenceType === 'verified-malicious'
+                                ? 'danger'
+                                : item.evidenceType === 'ai-suspicion'
+                                ? 'purple'
+                                : 'warning'
+                            }
+                          >
+                            {item.evidenceType}
+                          </Badge>
+                          <span className="font-mono font-semibold text-white">
+                            +{item.points}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
           <Card
             title={scanResult.subject}
             subtitle={`Parsed from ${scanResult.fileName} (${formatBytes(scanResult.fileSize)})`}
@@ -296,6 +502,101 @@ export default function EmailScannerPage() {
               </div>
             </div>
           </Card>
+
+          {/* AI Behavioral Threat Analysis (Separated from Verified Technical Evidence) */}
+          {scanResult.aiAnalysis && (
+            <Card
+              title="AI Behavioral Threat Analysis"
+              subtitle={scanResult.aiAnalysis.sourceLabel}
+              action={
+                scanResult.aiAnalysis.status === 'completed' ? (
+                  <Badge
+                    tone={
+                      scanResult.aiAnalysis.result?.classification === 'PHISHING'
+                        ? 'danger'
+                        : scanResult.aiAnalysis.result?.classification === 'SUSPICIOUS'
+                        ? 'warning'
+                        : 'success'
+                    }
+                  >
+                    {scanResult.aiAnalysis.result?.classification}
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral">AI Unavailable</Badge>
+                )
+              }
+            >
+              {scanResult.aiAnalysis.status === 'completed' &&
+              scanResult.aiAnalysis.result ? (
+                <div className="space-y-4 text-xs">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                      <span className="text-slate-400">AI Classification</span>
+                      <p className="mt-1 text-sm font-bold text-white">
+                        {scanResult.aiAnalysis.result.classification}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                      <span className="text-slate-400">AI Confidence</span>
+                      <p className="mt-1 text-sm font-bold text-blue-300">
+                        {scanResult.aiAnalysis.result.confidence}%
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                      <span className="text-slate-400">AI Risk Score</span>
+                      <p className="mt-1 text-sm font-bold text-purple-300">
+                        {scanResult.aiAnalysis.result.risk_score}/100
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3.5 text-slate-200">
+                    {scanResult.aiAnalysis.result.summary}
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                      <p className="mb-1.5 font-semibold text-slate-200">
+                        AI Findings
+                      </p>
+                      <ul className="list-disc space-y-1 pl-4 text-slate-300">
+                        {scanResult.aiAnalysis.result.findings?.map((f) => (
+                          <li key={f}>{f}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                      <p className="mb-1.5 font-semibold text-slate-200">
+                        Referenced Evidence
+                      </p>
+                      <ul className="list-disc space-y-1 pl-4 text-slate-300">
+                        {scanResult.aiAnalysis.result.evidence?.map((e) => (
+                          <li key={e}>{e}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                      <p className="mb-1.5 font-semibold text-slate-200">
+                        Recommended Actions
+                      </p>
+                      <ul className="list-disc space-y-1 pl-4 text-slate-300">
+                        {scanResult.aiAnalysis.result.recommended_actions?.map(
+                          (a) => (
+                            <li key={a}>{a}</li>
+                          )
+                        )}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  {scanResult.aiAnalysis.reason ||
+                    'AI analysis is currently unavailable. Technical header and URL forensics above remain complete.'}
+                </p>
+              )}
+            </Card>
+          )}
 
           {/* Header Forensics & Authentication */}
           {scanResult.headerForensics && (
@@ -389,23 +690,54 @@ export default function EmailScannerPage() {
           )}
 
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* Extracted URLs */}
+            {/* URL Threat Intelligence */}
             <Card
-              title="Extracted URLs"
-              subtitle={`${scanResult.urls?.length || 0} unique link(s) found`}
+              title="URL Threat Intelligence"
+              subtitle={`${scanResult.urlIntelligence?.summary?.totalUrls ?? (scanResult.urls?.length || 0)} unique URL(s) analyzed`}
               action={<Link2 className="h-4 w-4 text-blue-400" />}
             >
-              {scanResult.urls?.length > 0 ? (
-                <ul className="max-h-60 space-y-2 overflow-y-auto text-xs">
-                  {scanResult.urls.map((url) => (
-                    <li
-                      key={url}
-                      className="break-all rounded-lg border border-sentinel-border bg-sentinel-bg/70 px-3 py-2 font-mono text-purple-300"
+              {scanResult.urlIntelligence?.results?.length > 0 ? (
+                <div className="max-h-80 space-y-3 overflow-y-auto text-xs">
+                  {scanResult.urlIntelligence.results.map((item) => (
+                    <div
+                      key={item.url}
+                      className="space-y-1.5 rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3"
                     >
-                      {url}
-                    </li>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-slate-200">
+                          {item.domain || 'invalid-domain'} ({item.protocol.toUpperCase()})
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <Badge tone={getSeverityTone(item.riskLevel === 'safe' ? 'info' : item.riskLevel)}>
+                            {item.riskLevel}
+                          </Badge>
+                          <Badge
+                            tone={
+                              item.threatIntel?.status === 'malicious'
+                                ? 'danger'
+                                : item.threatIntel?.status === 'not-listed'
+                                ? 'success'
+                                : 'neutral'
+                            }
+                          >
+                            URLhaus: {item.threatIntel?.status || 'unavailable'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <p className="break-all font-mono text-[11px] text-purple-300">
+                        {item.url}
+                      </p>
+                      <ul className="list-disc pl-4 text-slate-300">
+                        {item.detectionReasons?.map((reason) => (
+                          <li key={reason}>{reason}</li>
+                        ))}
+                      </ul>
+                      <p className="text-[11px] text-slate-500">
+                        Evidence: {item.sourceOfEvidence?.join(', ')}
+                      </p>
+                    </div>
                   ))}
-                </ul>
+                </div>
               ) : (
                 <p className="text-xs text-slate-400">
                   No HTTP/HTTPS URLs detected in this email.

@@ -15,6 +15,11 @@ const env = Object.freeze({
     model: process.env.AI_MODEL || 'gemini-2.5-flash',
     apiUrl: process.env.AI_API_URL || '',
   },
+  urlIntel: {
+    urlhausAuthKey: process.env.URLHAUS_AUTH_KEY || '',
+    enabled: process.env.URL_INTEL_ENABLED !== 'false',
+    timeoutMs: Number(process.env.URL_INTEL_TIMEOUT_MS) || 4000,
+  },
 });
 
 export function isSupabaseConfigured() {

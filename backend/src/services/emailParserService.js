@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { simpleParser } from 'mailparser';
 import { AppError } from '../middleware/errorHandler.js';
+import { analyzeEmailWithAiSafe } from './aiService.js';
 import { analyzeEmailHeaders } from './headerForensicsService.js';
+import { calculateThreatScore } from './threatScoringService.js';
+import { analyzeUrls } from './urlThreatService.js';
 
 const BINARY_SIGNATURES = [
   Buffer.from([0x4d, 0x5a]), // PE/EXE (MZ)
@@ -133,9 +137,17 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
 
     const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
     const textBody = parsed.text || '';
+    const urls = extractUrls(textBody, htmlBody);
     const headerForensics = analyzeEmailHeaders(parsed);
+    const urlIntelligence = await analyzeUrls(urls);
 
-    return {
+    const scannedAt = new Date().toISOString();
+    const dateStamp = scannedAt.slice(0, 10).replace(/-/g, '');
+    const investigationId = `MS-INV-${dateStamp}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+
+    const baseResult = {
+      investigationId,
+      scannedAt,
       fileName: fileMeta.originalName || 'uploaded.eml',
       fileSize: fileMeta.size ?? buffer.length,
       sender: parsed.from?.text || '',
@@ -145,11 +157,24 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
       replyTo: parsed.replyTo?.text || '',
       body: textBody,
       htmlBody,
-      urls: extractUrls(textBody, htmlBody),
+      urls,
       attachmentFilenames,
       messageId: parsed.messageId || '',
       receivedHeaders,
       headerForensics,
+      urlIntelligence,
+    };
+
+    const aiAnalysis = await analyzeEmailWithAiSafe(baseResult);
+    const threatScore = calculateThreatScore({
+      ...baseResult,
+      aiAnalysis,
+    });
+
+    return {
+      ...baseResult,
+      aiAnalysis,
+      threatScore,
     };
   } catch (error) {
     if (error instanceof AppError) {
