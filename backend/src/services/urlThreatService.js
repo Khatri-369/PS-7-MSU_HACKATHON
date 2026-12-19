@@ -1,10 +1,44 @@
 import net from 'node:net';
 import env from '../config/env.js';
+import { classifyIpAddress } from './headerForensicsService.js';
 
 const URLHAUS_API_URL = 'https://urlhaus-api.abuse.ch/v1/url/';
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_CACHE_ENTRIES = 500;
 
 const urlIntelCache = new Map();
+
+/**
+ * Validates that an external API destination uses HTTPS and does not target
+ * localhost, private, loopback, or reserved IP addresses (SSRF defense).
+ */
+export function isSafeExternalApiUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+      return false;
+    }
+    if (net.isIP(host) !== 0) {
+      return classifyIpAddress(host).eligibleForGeolocation;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function setCacheEntry(key, value) {
+  if (urlIntelCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = urlIntelCache.keys().next().value;
+    if (oldestKey !== undefined) urlIntelCache.delete(oldestKey);
+  }
+  urlIntelCache.set(key, {
+    value,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+}
 
 const URL_SHORTENERS = new Set([
   'bit.ly',
@@ -97,6 +131,15 @@ export async function queryUrlhaus(targetUrl, fetchImpl = globalThis.fetch) {
       headers['Auth-Key'] = env.urlIntel.urlhausAuthKey;
     }
 
+    if (!isSafeExternalApiUrl(URLHAUS_API_URL)) {
+      return {
+        provider: 'URLhaus',
+        status: 'unavailable',
+        reason: 'Configured URLhaus API destination failed SSRF validation.',
+        cached: false,
+      };
+    }
+
     const body = new URLSearchParams({ url: targetUrl }).toString();
     const response = await fetchImpl(URLHAUS_API_URL, {
       method: 'POST',
@@ -146,10 +189,7 @@ export async function queryUrlhaus(targetUrl, fetchImpl = globalThis.fetch) {
       };
     }
 
-    urlIntelCache.set(targetUrl, {
-      value: result,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
+    setCacheEntry(targetUrl, result);
 
     return result;
   } catch (error) {

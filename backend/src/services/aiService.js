@@ -1,5 +1,6 @@
 import env, { isAiConfigured } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { isSafeExternalApiUrl } from './urlThreatService.js';
 
 const VALID_CLASSIFICATIONS = new Set(['SAFE', 'SUSPICIOUS', 'PHISHING']);
 const AI_TIMEOUT_MS = 15000;
@@ -165,12 +166,20 @@ export function validateAiResponse(rawText) {
 }
 
 async function callGeminiApi(systemInstruction, userPrompt, fetchImpl) {
-  const model = env.ai.model || 'gemini-2.5-flash';
+  const model = env.ai.model || 'gemini-3.5-flash-lite';
   const endpoint =
     env.ai.apiUrl ||
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
+
+  if (!isSafeExternalApiUrl(endpoint)) {
+    throw new AppError(
+      'Configured AI_API_URL failed security validation (must be public HTTPS).',
+      502,
+      'AI_INVALID_ENDPOINT'
+    );
+  }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);

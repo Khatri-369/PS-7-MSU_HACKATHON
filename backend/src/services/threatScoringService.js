@@ -199,16 +199,16 @@ export function calculateThreatScore(scanData = {}) {
       ruleId: 'ATTACHMENT_HIGH_RISK_EXT',
       category: 'attachments',
       points: 30,
-      evidenceType: 'verified-malicious',
-      reason: `High-risk executable/script attachment detected: ${highRiskAttachments.join(', ')}.`,
+      evidenceType: 'heuristic-indicator',
+      reason: `High-risk executable/script attachment filename extension detected (not scanned/executed): ${highRiskAttachments.join(', ')}.`,
     });
   } else if (mediumRiskAttachments.length > 0) {
     addReason({
       ruleId: 'ATTACHMENT_MEDIUM_RISK_EXT',
       category: 'attachments',
       points: 15,
-      evidenceType: 'technical-indicator',
-      reason: `Potentially risky archive/macro/HTML attachment detected: ${mediumRiskAttachments.join(', ')}.`,
+      evidenceType: 'heuristic-indicator',
+      reason: `Potentially risky archive/macro/HTML attachment filename extension detected (not scanned/executed): ${mediumRiskAttachments.join(', ')}.`,
     });
   }
 
@@ -242,10 +242,26 @@ export function calculateThreatScore(scanData = {}) {
   const verifiedTechnicalReasons = reasons.filter(
     (r) => r.evidenceType !== 'ai-suspicion'
   );
+  const verifiedMaliciousReasons = reasons.filter(
+    (r) => r.evidenceType === 'verified-malicious'
+  );
+  const heuristicReasons = reasons.filter(
+    (r) =>
+      r.evidenceType === 'heuristic-indicator' ||
+      r.evidenceType === 'technical-indicator'
+  );
   const aiSuspicionReasons = reasons.filter(
     (r) => r.evidenceType === 'ai-suspicion'
   );
 
+  const rawVerifiedScore = verifiedMaliciousReasons.reduce(
+    (sum, r) => sum + r.points,
+    0
+  );
+  const rawHeuristicScore = heuristicReasons.reduce(
+    (sum, r) => sum + r.points,
+    0
+  );
   const rawTechnicalScore = verifiedTechnicalReasons.reduce(
     (sum, r) => sum + r.points,
     0
@@ -258,16 +274,23 @@ export function calculateThreatScore(scanData = {}) {
   const analystExplanation =
     reasons.length === 0
       ? 'No technical threat indicators or AI behavioral suspicions were triggered. Assigned LOW risk.'
-      : `Assigned ${riskCategory} (${riskScore}/100) from ${verifiedTechnicalReasons.length} technical/verified rule(s) (${rawTechnicalScore} pts) and ${aiSuspicionReasons.length} AI behavioral signal(s) (${rawAiScore} pts).`;
+      : `Assigned ${riskCategory} (${riskScore}/100) from ${verifiedMaliciousReasons.length} verified malicious signal(s) (${rawVerifiedScore} pts), ${heuristicReasons.length} heuristic/MTA indicator(s) (${rawHeuristicScore} pts), and ${aiSuspicionReasons.length} AI behavioral signal(s) (${rawAiScore} pts). Score is deterministic, not a calibrated probability.`;
 
   return {
     riskScore,
     riskCategory,
+    isCalibratedProbability: false,
     breakdown: {
+      verifiedScore: Math.min(100, rawVerifiedScore),
+      heuristicScore: Math.min(100, rawHeuristicScore),
       verifiedTechnicalScore: Math.min(100, rawTechnicalScore),
       aiContributionScore: rawAiScore,
+      aiScore: rawAiScore,
+      finalScore: riskScore,
       reasons,
       verifiedTechnicalReasons,
+      verifiedMaliciousReasons,
+      heuristicReasons,
       aiSuspicionReasons,
     },
     analystExplanation,
