@@ -11,11 +11,21 @@ import {
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import Card from '../components/common/Card.jsx';
+import ErrorAlert from '../components/common/ErrorAlert.jsx';
+import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
+import {
+  fetchInvestigationDetail,
+  saveInvestigationNote,
+} from '../services/emailApi.js';
 import {
   deriveRecommendedActions,
   exportForensicPdf,
 } from '../utils/forensicPdfExport.js';
+import {
+  hasAuthToken,
+  normalizeDbInvestigation,
+} from '../utils/investigationData.js';
 import {
   getCaseMetadata,
   getSavedDemoScans,
@@ -55,32 +65,103 @@ export default function ReportsPage() {
   );
 
   const requestedId = searchParams.get('case');
-  const activeScan = useMemo(() => {
+  const localMatch = useMemo(() => {
     if (allScans.length === 0) return null;
-    return (
-      allScans.find((s) => s.investigationId === requestedId) || allScans[0]
-    );
+    if (requestedId) {
+      return allScans.find((s) => s.investigationId === requestedId) || null;
+    }
+    return allScans[0];
   }, [allScans, requestedId]);
+
+  const [dbScan, setDbScan] = useState(null);
+  const [loadingDb, setLoadingDb] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchIfNeeded() {
+      if (!requestedId || localMatch || !hasAuthToken()) {
+        setDbScan(null);
+        setLoadingDb(false);
+        return;
+      }
+      setLoadingDb(true);
+      setLoadError('');
+      try {
+        const detail = await fetchInvestigationDetail(requestedId);
+        if (!cancelled) {
+          setDbScan(normalizeDbInvestigation(detail));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err.message || `Investigation ${requestedId} not found.`);
+          setDbScan(null);
+        }
+      } finally {
+        if (!cancelled) setLoadingDb(false);
+      }
+    }
+    fetchIfNeeded();
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedId, localMatch]);
+
+  const activeScan = localMatch || dbScan;
 
   const [status, setStatus] = useState('Open');
   const [analystNotes, setAnalystNotes] = useState('');
   const [notesSavedNotice, setNotesSavedNotice] = useState(false);
+  const [notesSaveError, setNotesSaveError] = useState('');
 
   useEffect(() => {
     if (!activeScan?.investigationId) return;
+    if (activeScan.source === 'supabase') {
+      setStatus(activeScan.investigationStatus || 'Open');
+      setAnalystNotes(activeScan.analystNotes || '');
+      return;
+    }
     const meta = getCaseMetadata(activeScan.investigationId);
     setStatus(meta.status || 'Open');
     setAnalystNotes(meta.analystNotes || '');
-  }, [activeScan?.investigationId]);
+  }, [activeScan]);
 
-  function handleSaveNotesAndStatus(nextStatus = status, nextNotes = analystNotes) {
+  async function handleSaveNotesAndStatus(nextStatus = status, nextNotes = analystNotes) {
     if (!activeScan?.investigationId) return;
+    setNotesSaveError('');
     saveCaseMetadata(activeScan.investigationId, {
       status: nextStatus,
       analystNotes: nextNotes,
     });
+    if (hasAuthToken() && activeScan.source === 'supabase') {
+      try {
+        await saveInvestigationNote(activeScan.investigationId, {
+          investigationStatus: nextStatus,
+          noteText: nextNotes,
+        });
+      } catch (err) {
+        setNotesSaveError(err.message || 'Failed to save notes to Supabase.');
+        return;
+      }
+    }
     setNotesSavedNotice(true);
     setTimeout(() => setNotesSavedNotice(false), 2000);
+  }
+
+  if (loadingDb) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Email Forensic Investigation Report"
+          subtitle={`Loading investigation ${requestedId} from Supabase...`}
+        />
+        <Card>
+          <div className="py-14">
+            <LoadingSpinner label="Fetching persisted forensic report..." />
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   if (!activeScan) {
@@ -90,6 +171,9 @@ export default function ReportsPage() {
           title="Email Forensic Investigation Report"
           subtitle="Structured incident dossier generated strictly from real scanned .eml results."
         />
+        {loadError && (
+          <ErrorAlert title="Report Load Error" message={loadError} onDismiss={() => setLoadError('')} />
+        )}
 
         <Card>
           <div className="flex flex-col items-center justify-center py-14 text-center">
@@ -214,7 +298,7 @@ export default function ReportsPage() {
           </div>
         }
       >
-        <div className="grid gap-4 text-xs sm:grid-cols-4">
+        <div className="grid gap-4 text-xs sm:grid-cols-5">
           <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
             <span className="text-slate-400">Overall Threat Score</span>
             <p className="mt-1 text-xl font-bold text-white">
@@ -228,9 +312,15 @@ export default function ReportsPage() {
             </p>
           </div>
           <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
-            <span className="text-slate-400">Technical / Verified</span>
+            <span className="text-slate-400">Verified Malicious</span>
+            <p className="mt-1 text-xl font-bold text-red-300">
+              +{scoreData.breakdown?.verifiedScore ?? 0} pts
+            </p>
+          </div>
+          <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+            <span className="text-slate-400">Heuristic / MTA</span>
             <p className="mt-1 text-xl font-bold text-blue-300">
-              +{scoreData.breakdown?.verifiedTechnicalScore ?? 0} pts
+              +{scoreData.breakdown?.heuristicScore ?? scoreData.breakdown?.verifiedTechnicalScore ?? 0} pts
             </p>
           </div>
           <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
@@ -240,6 +330,20 @@ export default function ReportsPage() {
             </p>
           </div>
         </div>
+        {activeScan.chainOfCustody?.originalFileHash && (
+          <div className="mt-3 rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3 text-[11px]">
+            <span className="font-semibold text-purple-300">
+              Chain of Custody ({activeScan.chainOfCustody.hashAlgorithm || 'SHA-256'}):{' '}
+            </span>
+            <span className="break-all font-mono text-slate-200">
+              {activeScan.chainOfCustody.originalFileHash}
+            </span>
+            <p className="mt-1 text-slate-400">
+              Parser: {activeScan.chainOfCustody.parserVersion || 'N/A'} • Upload:{' '}
+              {activeScan.chainOfCustody.uploadTimestamp || 'N/A'} • Raw .eml retained: No
+            </p>
+          </div>
+        )}
         <p className="mt-3 text-xs text-slate-300">
           {scoreData.analystExplanation}
         </p>
@@ -533,10 +637,13 @@ export default function ReportsPage() {
           </div>
 
           <div className="no-print flex items-center justify-end gap-3">
+            {notesSaveError && (
+              <span className="text-xs text-red-400">{notesSaveError}</span>
+            )}
             {notesSavedNotice && (
               <span className="inline-flex items-center gap-1 text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
-                Saved to session
+                {activeScan.source === 'supabase' ? 'Saved to Supabase' : 'Saved to session'}
               </span>
             )}
             <Button

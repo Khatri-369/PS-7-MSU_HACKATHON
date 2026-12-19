@@ -97,29 +97,38 @@ export default function Sidebar({ mobileOpen, onClose }) {
 
         {/* User Profile & Quick Settings */}
         <div className="border-t border-sentinel-border p-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-sentinel-border bg-sentinel-bg/70 p-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-xs font-bold text-white">
-                SA
+          {(() => {
+            let storedUser = null;
+            try {
+              storedUser = JSON.parse(localStorage.getItem('mailsentinel_auth_user') || 'null');
+            } catch {
+              storedUser = null;
+            }
+            const label = storedUser?.email ? storedUser.email.split('@')[0] : 'Not Signed In';
+            const sublabel = storedUser?.email || 'Sign in on History';
+            const initials = storedUser?.email ? storedUser.email.slice(0, 2).toUpperCase() : '?';
+            return (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sentinel-border bg-sentinel-bg/70 p-3">
+                <NavLink to="/history" onClick={onClose} className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-xs font-bold text-white">
+                    {initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-white">{label}</p>
+                    <p className="truncate text-[11px] text-slate-400">{sublabel}</p>
+                  </div>
+                </NavLink>
+                <NavLink
+                  to="/settings"
+                  onClick={onClose}
+                  title="Open Settings"
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-purple-300"
+                >
+                  <Settings className="h-4 w-4" />
+                </NavLink>
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-white">
-                  SOC Analyst
-                </p>
-                <p className="truncate text-[11px] text-slate-400">
-                  forensics@mailsentinel.io
-                </p>
-              </div>
-            </div>
-            <NavLink
-              to="/settings"
-              onClick={onClose}
-              title="Open Settings"
-              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-purple-300"
-            >
-              <Settings className="h-4 w-4" />
-            </NavLink>
-          </div>
+            );
+          })()}
         </div>
       </aside>
     </>

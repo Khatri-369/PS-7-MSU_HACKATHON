@@ -2,14 +2,18 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
+  Copy,
   FileBarChart2,
   FileCheck2,
   FileUp,
+  Fingerprint,
   Link2,
   Mail,
   Paperclip,
   ScanSearch,
   Server,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -20,7 +24,7 @@ import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
 import { DEMO_SAMPLE_EMAILS } from '../data/demoSampleEmails.js';
-import { scanEmlFile } from '../services/emailApi.js';
+import { scanEmlFile, verifyEvidenceIntegrity } from '../services/emailApi.js';
 import { saveDemoScanResult, saveScanResult } from '../utils/scanSession.js';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -59,6 +63,11 @@ export default function EmailScannerPage() {
   const [error, setError] = useState('');
   const [scanResult, setScanResult] = useState(null);
   const [activeBodyTab, setActiveBodyTab] = useState('text');
+  const [copiedHash, setCopiedHash] = useState(false);
+  const [verifyingIntegrity, setVerifyingIntegrity] = useState(false);
+  const [integrityResult, setIntegrityResult] = useState(null);
+  const [integrityError, setIntegrityError] = useState('');
+  const verifyFileInputRef = useRef(null);
 
   function validateFile(file) {
     if (!file) return 'No file selected.';
@@ -134,6 +143,39 @@ export default function EmailScannerPage() {
     setError('');
     setProgress(0);
     setScanStage('');
+    setIntegrityResult(null);
+    setIntegrityError('');
+  }
+
+  async function handleCopyHash(hash) {
+    if (!hash) return;
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(true);
+      setTimeout(() => setCopiedHash(false), 1800);
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
+
+  async function handleVerifyIntegrityFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !scanResult?.chainOfCustody?.originalFileHash) return;
+
+    setVerifyingIntegrity(true);
+    setIntegrityError('');
+    setIntegrityResult(null);
+    try {
+      const data = await verifyEvidenceIntegrity(file, {
+        expectedSha256: scanResult.chainOfCustody.originalFileHash,
+      });
+      setIntegrityResult(data);
+    } catch (err) {
+      setIntegrityError(err.message || 'Integrity verification failed.');
+    } finally {
+      setVerifyingIntegrity(false);
+    }
   }
 
   async function executeScan(fileToScan = selectedFile, demoMode = isDemoFile) {
@@ -164,7 +206,7 @@ export default function EmailScannerPage() {
     }, 220);
 
     try {
-      const data = await scanEmlFile(fileToScan);
+      const data = await scanEmlFile(fileToScan, { demoMode });
       const tagged = { ...data, isDemo: demoMode };
       setProgress(100);
       setScanStage('Scan complete.');
@@ -174,8 +216,11 @@ export default function EmailScannerPage() {
         saveScanResult(tagged);
       }
       setScanResult(tagged);
+      const persistNote = data.persistence?.persisted
+        ? ' Saved to Supabase PostgreSQL.'
+        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
       setSuccessMessage(
-        `${demoMode ? '[DEMO MODE] ' : ''}Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).`
+        `${demoMode ? '[DEMO MODE] ' : ''}Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
       );
     } catch (err) {
       setError(err.message || 'Failed to scan the uploaded .eml file.');
@@ -210,15 +255,33 @@ export default function EmailScannerPage() {
       {successMessage && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            scanResult?.persistence?.persisted
+              ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+              : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+          }`}
         >
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            {scanResult?.persistence?.persisted ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            ) : (
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
+            )}
             <span>{successMessage}</span>
           </div>
-          {scanResult?.isDemo && (
-            <Badge tone="purple">Demo Sample (Separate from Real Cases)</Badge>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {scanResult?.persistence?.persisted ? (
+              <Badge tone="success">
+                Supabase Saved ({scanResult.persistence.atomicMode || 'persisted'})
+              </Badge>
+            ) : !scanResult?.isDemo ? (
+              <Button size="sm" variant="secondary" onClick={() => navigate('/history')}>
+                Sign In to Save
+              </Button>
+            ) : (
+              <Badge tone="purple">Demo Sample (Separate from Real Cases)</Badge>
+            )}
+          </div>
         </div>
       )}
 
@@ -400,7 +463,7 @@ export default function EmailScannerPage() {
               }
             >
               <div className="space-y-4 text-xs">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-4">
                   <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
                     <span className="text-slate-400">Overall Risk Score</span>
                     <p className="mt-1 text-lg font-bold text-white">
@@ -408,11 +471,15 @@ export default function EmailScannerPage() {
                     </p>
                   </div>
                   <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
-                    <span className="text-slate-400">
-                      Technical / Verified Score
-                    </span>
+                    <span className="text-slate-400">Verified Malicious</span>
+                    <p className="mt-1 text-lg font-bold text-red-300">
+                      +{scanResult.threatScore.breakdown?.verifiedScore ?? 0} pts
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
+                    <span className="text-slate-400">Heuristic / MTA</span>
                     <p className="mt-1 text-lg font-bold text-blue-300">
-                      +{scanResult.threatScore.breakdown?.verifiedTechnicalScore ?? 0} pts
+                      +{scanResult.threatScore.breakdown?.heuristicScore ?? scanResult.threatScore.breakdown?.verifiedTechnicalScore ?? 0} pts
                     </p>
                   </div>
                   <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
@@ -461,6 +528,124 @@ export default function EmailScannerPage() {
                     ))}
                   </div>
                 )}
+              </div>
+            </Card>
+          )}
+
+          {/* Digital Forensic Chain of Custody */}
+          {scanResult.chainOfCustody && (
+            <Card
+              title="Chain of Custody & Evidence Integrity"
+              subtitle={scanResult.chainOfCustody.integrityDisclaimer}
+              action={
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="info">
+                    <Fingerprint className="h-3.5 w-3.5" />
+                    {scanResult.chainOfCustody.hashAlgorithm}
+                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={verifyingIntegrity}
+                    onClick={() => verifyFileInputRef.current?.click()}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {verifyingIntegrity ? 'Verifying...' : 'Verify .eml Integrity'}
+                  </Button>
+                  <input
+                    ref={verifyFileInputRef}
+                    type="file"
+                    accept=".eml,message/rfc822"
+                    onChange={handleVerifyIntegrityFile}
+                    className="hidden"
+                  />
+                </div>
+              }
+            >
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sentinel-border bg-sentinel-bg/80 p-3">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[11px] text-slate-400">
+                      Original Uploaded File SHA-256 Digest (pre-parse raw bytes)
+                    </span>
+                    <p className="mt-1 break-all font-mono text-xs text-purple-300">
+                      {scanResult.chainOfCustody.originalFileHash}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleCopyHash(scanResult.chainOfCustody.originalFileHash)}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedHash ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
+
+                {integrityError && (
+                  <ErrorAlert
+                    title="Integrity Verification Error"
+                    message={integrityError}
+                    onDismiss={() => setIntegrityError('')}
+                  />
+                )}
+
+                {integrityResult && (
+                  <div
+                    className={`flex items-start gap-2.5 rounded-lg border p-3 ${
+                      integrityResult.match
+                        ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+                        : 'border-red-500/40 bg-red-950/30 text-red-200'
+                    }`}
+                  >
+                    {integrityResult.match ? (
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    ) : (
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-semibold">
+                        {integrityResult.match
+                          ? 'Integrity Verified — Byte-for-Byte SHA-256 Match'
+                          : 'Integrity Mismatch — File Bytes Differ'}
+                      </p>
+                      <p className="text-[11px] opacity-90">{integrityResult.integrityNote}</p>
+                      <p className="break-all font-mono text-[10px] opacity-80">
+                        Computed: {integrityResult.computedSha256}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                    <span className="text-slate-400">Upload / Scan Timestamp</span>
+                    <p className="mt-1 font-mono text-[11px] text-slate-200">
+                      {scanResult.chainOfCustody.uploadTimestamp}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                      Scan: {scanResult.chainOfCustody.scanTimestamp}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                    <span className="text-slate-400">Parser &amp; AI Model</span>
+                    <p className="mt-1 font-mono text-[11px] text-blue-300">
+                      {scanResult.chainOfCustody.parserVersion}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                      AI: {scanResult.chainOfCustody.aiModel || 'Unavailable / Not run'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3">
+                    <span className="text-slate-400">Threat Intel &amp; Retention</span>
+                    <p className="mt-1 font-mono text-[11px] text-slate-200">
+                      URLhaus: {scanResult.chainOfCustody.urlIntelTimestamp || 'No URLs queried'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-emerald-300">
+                      Raw .eml retained: {scanResult.chainOfCustody.rawFileRetained ? 'Yes' : 'No (deleted)'}
+                    </p>
+                  </div>
+                </div>
               </div>
             </Card>
           )}
@@ -666,10 +851,15 @@ export default function EmailScannerPage() {
                           <span className="font-semibold text-slate-100">
                             {finding.title}
                           </span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <Badge tone="neutral">
                               {finding.classification}
                             </Badge>
+                            {finding.confidence && (
+                              <Badge tone="info">
+                                conf: {finding.confidence}
+                              </Badge>
+                            )}
                             <Badge tone={getSeverityTone(finding.severity)}>
                               {finding.severity}
                             </Badge>
@@ -678,6 +868,11 @@ export default function EmailScannerPage() {
                         <p className="mt-1.5 font-mono text-[11px] text-purple-300">
                           {finding.evidence}
                         </p>
+                        {finding.source && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Source: {finding.source}
+                          </p>
+                        )}
                         <p className="mt-1 text-slate-400">
                           {finding.explanation}
                         </p>
@@ -773,21 +968,54 @@ export default function EmailScannerPage() {
 
           {/* Received Headers */}
           <Card
-            title="Received Headers (SMTP Relay Chain)"
-            subtitle={`${scanResult.receivedHeaders?.length || 0} Received header(s) extracted`}
-            action={<Server className="h-4 w-4 text-blue-400" />}
+            title="Received Headers (Probable SMTP Relay Chain)"
+            subtitle={
+              scanResult.headerForensics?.extracted?.routeDisclaimer ||
+              `${scanResult.receivedHeaders?.length || 0} Received header(s) extracted`
+            }
+            action={
+              <div className="flex items-center gap-2">
+                <Badge tone={scanResult.headerForensics?.extracted?.boundaryConfigured ? 'success' : 'warning'}>
+                  {scanResult.headerForensics?.extracted?.boundaryConfigured
+                    ? 'Trusted Boundary Active'
+                    : 'Boundary Unverified'}
+                </Badge>
+                <Server className="h-4 w-4 text-blue-400" />
+              </div>
+            }
           >
-            {scanResult.receivedHeaders?.length > 0 ? (
+            {scanResult.headerForensics?.extracted?.receivedChain?.length > 0 ? (
               <ol className="space-y-2 text-xs">
-                {scanResult.receivedHeaders.map((header, idx) => (
+                {scanResult.headerForensics.extracted.receivedChain.map((hop) => (
                   <li
-                    key={idx}
-                    className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3 font-mono text-slate-300"
+                    key={hop.hop}
+                    className="space-y-1.5 rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3 font-mono text-slate-300"
                   >
-                    <span className="mr-2 font-sans font-semibold text-blue-400">
-                      #{idx + 1}
-                    </span>
-                    <span className="break-all">{header}</span>
+                    <div className="flex flex-wrap items-center gap-2 font-sans">
+                      <span className="font-semibold text-blue-400">
+                        Hop #{hop.hop}
+                      </span>
+                      <Badge
+                        tone={
+                          hop.trustStatus === 'trusted-boundary'
+                            ? 'success'
+                            : hop.trustStatus === 'untrusted-or-forged'
+                            ? 'danger'
+                            : 'warning'
+                        }
+                      >
+                        {hop.trustStatus}
+                      </Badge>
+                      {hop.ipClassification && (
+                        <Badge tone="neutral">
+                          IP: {hop.ipClassification.category}
+                        </Badge>
+                      )}
+                      {hop.confidence && (
+                        <Badge tone="info">conf: {hop.confidence}</Badge>
+                      )}
+                    </div>
+                    <p className="break-all text-[11px]">{hop.raw}</p>
                   </li>
                 ))}
               </ol>

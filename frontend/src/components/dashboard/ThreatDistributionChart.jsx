@@ -1,5 +1,6 @@
-export default function ThreatDistributionChart({ distribution }) {
-  const total = distribution.reduce((sum, item) => sum + item.count, 0) || 1;
+export default function ThreatDistributionChart({ distribution = [], totalLabel = 'Total Scanned' }) {
+  const rawTotal = distribution.reduce((sum, item) => sum + item.count, 0);
+  const divisor = rawTotal || 1;
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
 
@@ -17,37 +18,38 @@ export default function ThreatDistributionChart({ distribution }) {
             stroke="#1e293b"
             strokeWidth="16"
           />
-          {distribution.map((segment) => {
-            const percent = segment.count / total;
-            const strokeDasharray = `${percent * circumference} ${circumference}`;
-            const strokeDashoffset = -cumulativePercent * circumference;
-            cumulativePercent += percent;
+          {rawTotal > 0 &&
+            distribution.map((segment) => {
+              const percent = segment.count / divisor;
+              const strokeDasharray = `${percent * circumference} ${circumference}`;
+              const strokeDashoffset = -cumulativePercent * circumference;
+              cumulativePercent += percent;
 
-            return (
-              <circle
-                key={segment.label}
-                cx="70"
-                cy="70"
-                r={radius}
-                fill="transparent"
-                stroke={segment.color}
-                strokeWidth="16"
-                strokeDasharray={strokeDasharray}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="butt"
-              />
-            );
-          })}
+              return (
+                <circle
+                  key={segment.label}
+                  cx="70"
+                  cy="70"
+                  r={radius}
+                  fill="transparent"
+                  stroke={segment.color}
+                  strokeWidth="16"
+                  strokeDasharray={strokeDasharray}
+                  strokeDashoffset={strokeDashoffset}
+                  strokeLinecap="butt"
+                />
+              );
+            })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-xl font-bold text-white">{total}</span>
-          <span className="text-[11px] text-slate-400">Sample Total</span>
+          <span className="text-xl font-bold text-white">{rawTotal}</span>
+          <span className="text-[11px] text-slate-400">{totalLabel}</span>
         </div>
       </div>
 
       <div className="w-full flex-1 space-y-3">
         {distribution.map((item) => {
-          const pct = Math.round((item.count / total) * 100);
+          const pct = rawTotal > 0 ? Math.round((item.count / rawTotal) * 100) : 0;
           return (
             <div key={item.label} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
