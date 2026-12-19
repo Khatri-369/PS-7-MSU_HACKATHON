@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { simpleParser } from 'mailparser';
+import env from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { analyzeEmailWithAiSafe } from './aiService.js';
+import {
+  buildChainOfCustody,
+  PARSER_VERSION,
+  sanitizeOriginalFilename,
+} from './chainOfCustodyService.js';
 import { analyzeEmailHeaders } from './headerForensicsService.js';
 import { calculateThreatScore } from './threatScoringService.js';
 import { analyzeUrls } from './urlThreatService.js';
+
+const MAX_EML_BYTES = 5 * 1024 * 1024; // 5 MB defense-in-depth cap
 
 const BINARY_SIGNATURES = [
   Buffer.from([0x4d, 0x5a]), // PE/EXE (MZ)
@@ -18,6 +26,39 @@ const BINARY_SIGNATURES = [
 
 const RFC5322_HEADER_PATTERN =
   /^(from|to|subject|date|received|message-id|mime-version|return-path|reply-to|content-type):\s*/im;
+
+async function withTimeout(promise, timeoutMs, code = 'PROCESSING_TIMEOUT', message = 'Operation timed out.') {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new AppError(message, 504, code));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function stripLeadingBlankLines(buffer) {
+  let offset = 0;
+  while (offset < buffer.length) {
+    let lineEnd = offset;
+    while (lineEnd < buffer.length && buffer[lineEnd] !== 0x0a) {
+      lineEnd += 1;
+    }
+    const lineBytes = buffer.subarray(offset, lineEnd);
+    const isBlank = lineBytes.every(
+      (b) => b === 0x0d || b === 0x20 || b === 0x09
+    );
+    if (!isBlank) break;
+    offset = lineEnd < buffer.length ? lineEnd + 1 : lineEnd;
+  }
+  return offset > 0 ? buffer.subarray(offset) : buffer;
+}
 
 /**
  * Validates that an uploaded buffer is a text-based RFC 5322 email
@@ -50,8 +91,13 @@ export function validateEmlBuffer(buffer) {
   const headerText = sample.toString('utf8');
   const lines = headerText.split(/\r?\n/);
   let headerMatches = 0;
+  let sawContent = false;
   for (const line of lines) {
-    if (line.trim() === '') break;
+    if (line.trim() === '') {
+      if (sawContent) break;
+      continue;
+    }
+    sawContent = true;
     if (RFC5322_HEADER_PATTERN.test(line)) {
       headerMatches += 1;
     }
@@ -113,43 +159,66 @@ export async function parseRawEmail(rawEmail) {
  * Attachments are never written to disk or executed.
  */
 export async function scanEmlFile(filePath, fileMeta = {}) {
-  try {
-    let buffer = await fs.readFile(filePath);
-    if (
-      buffer.length >= 3 &&
-      buffer[0] === 0xef &&
-      buffer[1] === 0xbb &&
-      buffer[2] === 0xbf
-    ) {
-      buffer = buffer.subarray(3);
-    }
-    validateEmlBuffer(buffer);
+  const uploadTimestamp = fileMeta.uploadTimestamp || new Date().toISOString();
+  const timeoutMs = fileMeta.timeoutMs || env.security.scanTimeoutMs || 25000;
 
-    const parsed = await simpleParser(buffer);
+  try {
+    const originalBuffer = await fs.readFile(filePath);
+    if (originalBuffer.length > MAX_EML_BYTES) {
+      throw new AppError(
+        'File exceeds the 5 MB maximum upload limit.',
+        413,
+        'FILE_TOO_LARGE'
+      );
+    }
+
+    // Prepare buffer copy for validation & parsing (UTF-8 BOM and leading blank lines
+    // stripped ONLY on the parse copy, never before computing the Chain of Custody
+    // SHA-256 hash of originalBuffer).
+    let parseBuffer = originalBuffer;
+    if (
+      parseBuffer.length >= 3 &&
+      parseBuffer[0] === 0xef &&
+      parseBuffer[1] === 0xbb &&
+      parseBuffer[2] === 0xbf
+    ) {
+      parseBuffer = parseBuffer.subarray(3);
+    }
+    parseBuffer = stripLeadingBlankLines(parseBuffer);
+    validateEmlBuffer(parseBuffer);
+
+    const parsed = await withTimeout(
+      simpleParser(parseBuffer),
+      timeoutMs,
+      'EMAIL_PARSE_TIMEOUT',
+      'Email parsing exceeded the allowed processing timeout.'
+    );
 
     const receivedHeaders = (parsed.headerLines || [])
       .filter((h) => h.key?.toLowerCase() === 'received')
       .map((h) => h.line.replace(/^received:\s*/i, '').trim());
 
     const attachmentFilenames = (parsed.attachments || []).map(
-      (att, idx) => att.filename || `unnamed-attachment-${idx + 1}`
+      (att, idx) => sanitizeOriginalFilename(att.filename || `unnamed-attachment-${idx + 1}`)
     );
 
     const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
     const textBody = parsed.text || '';
     const urls = extractUrls(textBody, htmlBody);
     const headerForensics = analyzeEmailHeaders(parsed);
+    const urlIntelTimestamp = urls.length > 0 ? new Date().toISOString() : null;
     const urlIntelligence = await analyzeUrls(urls);
 
     const scannedAt = new Date().toISOString();
     const dateStamp = scannedAt.slice(0, 10).replace(/-/g, '');
     const investigationId = `MS-INV-${dateStamp}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const safeFileName = sanitizeOriginalFilename(fileMeta.originalName || 'uploaded.eml');
 
     const baseResult = {
       investigationId,
       scannedAt,
-      fileName: fileMeta.originalName || 'uploaded.eml',
-      fileSize: fileMeta.size ?? buffer.length,
+      fileName: safeFileName,
+      fileSize: originalBuffer.length,
       sender: parsed.from?.text || '',
       recipient: parsed.to?.text || '',
       subject: parsed.subject || '(No Subject)',
@@ -171,10 +240,24 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
       aiAnalysis,
     });
 
+    const chainOfCustody = buildChainOfCustody({
+      investigationId,
+      originalBuffer,
+      fileName: safeFileName,
+      fileSize: fileMeta.size ?? originalBuffer.length,
+      uploadTimestamp,
+      scanTimestamp: scannedAt,
+      parserVersion: PARSER_VERSION,
+      aiModel: aiAnalysis?.status === 'completed' ? aiAnalysis.model : null,
+      urlIntelTimestamp,
+      analysisStatus: 'completed',
+    });
+
     return {
       ...baseResult,
       aiAnalysis,
       threatScore,
+      chainOfCustody,
     };
   } catch (error) {
     if (error instanceof AppError) {
