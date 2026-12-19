@@ -26,11 +26,16 @@ export function errorHandler(err, req, res, _next) {
     console.error('[MailSentinel API Error]', err);
   }
 
+  const safeMessage =
+    !isDev && statusCode >= 500 && !err.code
+      ? 'An unexpected server error occurred.'
+      : err.message || 'An unexpected server error occurred.';
+
   res.status(statusCode).json({
     success: false,
     error: {
       code: err.code || 'INTERNAL_ERROR',
-      message: err.message || 'An unexpected server error occurred.',
+      message: safeMessage,
       ...(err.details ? { details: err.details } : {}),
       ...(isDev && statusCode >= 500 ? { stack: err.stack } : {}),
     },

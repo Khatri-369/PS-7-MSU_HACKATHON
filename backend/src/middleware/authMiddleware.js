@@ -47,10 +47,10 @@ export async function requireAuth(req, _res, next) {
       email: data.user.email || '',
     };
     return next();
-  } catch (err) {
+  } catch {
     return next(
       new AppError(
-        `Authentication verification failed: ${err.message}`,
+        'Authentication verification failed.',
         401,
         'AUTH_ERROR'
       )

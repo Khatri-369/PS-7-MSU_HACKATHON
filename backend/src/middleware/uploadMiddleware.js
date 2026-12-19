@@ -34,7 +34,19 @@ const upload = multer({
     files: 1,
   },
   fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
+    const originalName = String(file.originalname || '');
+    if (!originalName || originalName.includes('\0') || originalName.includes('..')) {
+      return cb(
+        new AppError(
+          'Invalid uploaded filename.',
+          400,
+          'INVALID_FILENAME'
+        )
+      );
+    }
+
+    const baseName = path.basename(originalName.replace(/\\/g, '/'));
+    const ext = path.extname(baseName).toLowerCase();
     if (ext !== '.eml') {
       return cb(
         new AppError(
