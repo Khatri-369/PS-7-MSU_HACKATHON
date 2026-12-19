@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import app from '../src/app.js';
+import { isSupabaseConfigured } from '../src/config/env.js';
 
 let server;
 let baseUrl;
@@ -187,18 +188,27 @@ test('Integration 7: Malformed, binary-spoofed, empty, and wrong-extension uploa
   assert.equal(wrongExtRes.json.error.code, 'INVALID_FILE_EXTENSION');
 });
 
-test('Integration 8: AI API unavailable & DB unconfigured fail gracefully', async () => {
+test('Integration 8: Protected AI endpoint & DB routes fail closed without auth', async () => {
+  const expectedStatus = isSupabaseConfigured() ? 401 : 503;
+  const expectedCode = isSupabaseConfigured() ? 'UNAUTHORIZED' : 'DATABASE_NOT_CONFIGURED';
+
   const aiRes = await fetch(`${baseUrl}/emails/analyze-ai`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ subject: 'Test' }),
   });
-  assert.equal(aiRes.status, 503);
+  assert.equal(aiRes.status, expectedStatus);
   const aiJson = await aiRes.json();
-  assert.equal(aiJson.error.code, 'AI_NOT_CONFIGURED');
+  assert.equal(aiJson.error.code, expectedCode);
 
   const historyRes = await fetch(`${baseUrl}/emails`);
-  assert.equal(historyRes.status, 503);
+  assert.equal(historyRes.status, expectedStatus);
   const historyJson = await historyRes.json();
-  assert.equal(historyJson.error.code, 'DATABASE_NOT_CONFIGURED');
+  assert.equal(historyJson.error.code, expectedCode);
+
+  const statsRes = await fetch(`${baseUrl}/emails/dashboard/stats`);
+  assert.equal(statsRes.status, expectedStatus);
+
+  const iocsRes = await fetch(`${baseUrl}/emails/intelligence/iocs`);
+  assert.equal(iocsRes.status, expectedStatus);
 });
