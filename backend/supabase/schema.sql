@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS public.email_scans (
   ai_confidence INTEGER,
   ai_summary TEXT,
   investigation_status TEXT NOT NULL DEFAULT 'Open',
+  sha256_hash TEXT,
+  hash_algorithm TEXT NOT NULL DEFAULT 'SHA-256',
+  upload_timestamp TIMESTAMPTZ,
+  parser_version TEXT,
+  ai_model TEXT,
+  url_intel_timestamp TIMESTAMPTZ,
+  analysis_status TEXT NOT NULL DEFAULT 'completed',
+  chain_of_custody JSONB NOT NULL DEFAULT '{}'::jsonb,
   scanned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -58,6 +66,9 @@ CREATE INDEX IF NOT EXISTS idx_email_scans_risk_category
   ON public.email_scans(user_id, risk_category);
 CREATE INDEX IF NOT EXISTS idx_email_scans_risk_score
   ON public.email_scans(user_id, risk_score);
+CREATE INDEX IF NOT EXISTS idx_email_scans_user_sha256
+  ON public.email_scans(user_id, sha256_hash)
+  WHERE sha256_hash IS NOT NULL;
 
 CREATE TRIGGER trg_email_scans_updated_at
   BEFORE UPDATE ON public.email_scans
