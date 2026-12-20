@@ -103,9 +103,9 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Security Operations Dashboard"
-        subtitle="Live email threat telemetry computed strictly from real scans (zero mock or fabricated metrics)."
-        badgeText={isPersisted ? 'Supabase Live Data' : 'Session Real Scans'}
+        title="Security Overview"
+        subtitle="Live email threat summary based strictly on your scanned investigations."
+        badgeText={isPersisted ? 'Workspace Live' : 'Local Session'}
         actions={
           <>
             <Button
@@ -135,12 +135,12 @@ export default function DashboardPage() {
             <Database className="h-4 w-4 shrink-0 text-blue-400" />
             <span>
               {metrics.totalScanned > 0
-                ? 'Showing real scans from your current browser session. Add your Supabase JWT on Investigation History to view persisted cloud records.'
-                : 'No persisted Supabase session connected yet. Scan an .eml file or connect your Supabase JWT on Investigation History.'}
+                ? 'Showing scans from your current browser session. Sign in to sync and archive your investigations.'
+                : 'Sign in to save your scan history and unlock team escalation workflows.'}
             </span>
           </div>
-          <Button size="sm" variant="secondary" onClick={() => navigate('/history')}>
-            Connect Analyst Session
+          <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(new Event('mailsentinel-open-auth'))}>
+            Sign In
           </Button>
         </div>
       )}
@@ -166,7 +166,7 @@ export default function DashboardPage() {
         <StatCard
           title="Total Emails Scanned"
           value={metrics.totalScanned.toLocaleString()}
-          subtitle={isPersisted ? 'Persisted in Supabase' : 'Current browser session'}
+          subtitle={isPersisted ? 'Saved in workspace' : 'Current session'}
           icon={Mail}
           accent="blue"
         />
@@ -207,12 +207,12 @@ export default function DashboardPage() {
           title="Threat Distribution"
           subtitle={
             isPersisted
-              ? 'Deterministic risk category breakdown from Supabase'
-              : 'Risk category breakdown from real session scans'
+              ? 'Risk category breakdown across saved investigations'
+              : 'Risk category breakdown from current session'
           }
           action={
             <Badge tone={isPersisted ? 'success' : 'info'}>
-              {isPersisted ? 'Live DB' : 'Session Data'}
+              {isPersisted ? 'Synced' : 'Session'}
             </Badge>
           }
         >
@@ -233,7 +233,7 @@ export default function DashboardPage() {
               <LoadingSpinner label="" size="sm" />
             ) : health ? (
               <Badge tone="success">
-                API Online {health.integrations?.supabase?.connected ? '• DB Ready' : ''}
+                System Online
               </Badge>
             ) : (
               <Badge tone="danger">API Offline</Badge>

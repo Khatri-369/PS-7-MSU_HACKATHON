@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import AuthSessionCard from '../components/common/AuthSessionCard.jsx';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import Card from '../components/common/Card.jsx';
@@ -85,14 +84,19 @@ export default function InvestigationHistoryPage() {
 
   useEffect(() => {
     loadHistory();
+    const sync = () => {
+      setPage(1);
+      loadHistory();
+    };
+    window.addEventListener('mailsentinel-auth-changed', sync);
+    return () => window.removeEventListener('mailsentinel-auth-changed', sync);
   }, [loadHistory]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Investigation History"
-        subtitle="PostgreSQL-backed archive of your email forensic scans with RLS isolation, search, and filtering."
-        badgeText="Supabase PostgreSQL"
+        subtitle="Searchable archive of your email forensic scans and case statuses."
       />
 
       {error && (
@@ -102,13 +106,6 @@ export default function InvestigationHistoryPage() {
           onDismiss={() => setError('')}
         />
       )}
-
-      <AuthSessionCard
-        onAuthChange={() => {
-          setPage(1);
-          loadHistory();
-        }}
-      />
 
       {/* Filters & Results */}
       <Card>
@@ -192,7 +189,7 @@ export default function InvestigationHistoryPage() {
 
         {loading ? (
           <div className="py-10">
-            <LoadingSpinner label="Querying Supabase investigation records..." />
+            <LoadingSpinner label="Loading investigation history..." />
           </div>
         ) : (
           <>

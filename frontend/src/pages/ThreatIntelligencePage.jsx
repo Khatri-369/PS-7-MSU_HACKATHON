@@ -53,8 +53,8 @@ export default function ThreatIntelligencePage() {
     <div className="space-y-6">
       <PageHeader
         title="Threat Intelligence"
-        subtitle="Real indicators (URLs, domains, sender domains, relay IPs) extracted from your scanned emails."
-        badgeText={isPersisted ? 'Supabase Live IOCs' : 'Session Real IOCs'}
+        subtitle="Observed indicators (URLs, domains, sender domains, relay IPs) extracted from scanned emails."
+        badgeText={isPersisted ? 'Live Watchlist' : 'Session Watchlist'}
         actions={
           <Button variant="secondary" onClick={loadIocs} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -71,8 +71,8 @@ export default function ThreatIntelligencePage() {
         title="Indicator of Compromise (IOC) Watchlist"
         subtitle={
           isPersisted
-            ? `${data.total} real indicator(s) aggregated from your Supabase investigations`
-            : `${data.total} real indicator(s) extracted from current browser session scans`
+            ? `${data.total} indicator(s) aggregated from your saved investigations`
+            : `${data.total} indicator(s) extracted from current session scans`
         }
         action={
           <div className="relative w-64">

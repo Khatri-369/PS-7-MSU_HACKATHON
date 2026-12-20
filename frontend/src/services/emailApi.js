@@ -174,3 +174,49 @@ export async function verifyInvestigationIntegrity(investigationId, file) {
   );
   return response.data;
 }
+
+export async function fetchCampaignCorrelations(params = {}) {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  });
+  const qs = sp.toString();
+  const response = await apiClient.get(`/campaigns${qs ? `?${qs}` : ''}`);
+  return response.data;
+}
+
+export async function fetchEvaluationSummary() {
+  const response = await apiClient.get('/evaluation/summary');
+  return response.data;
+}
+
+export async function runDetectionEvaluation({ threshold = 30 } = {}) {
+  const response = await apiClient.post('/evaluation/run', { threshold });
+  return response.data;
+}
+
+export async function fetchPrivacyPolicy() {
+  const response = await apiClient.get('/privacy/policy');
+  return response.data;
+}
+
+export async function fetchPrivacySettings() {
+  const response = await apiClient.get('/privacy/settings');
+  return response.data;
+}
+
+export async function savePrivacySettings(payload) {
+  const response = await apiClient.put('/privacy/settings', payload);
+  return response.data;
+}
+
+export async function previewExpiredRecords(retentionDays) {
+  const qs = retentionDays ? `?retentionDays=${encodeURIComponent(retentionDays)}` : '';
+  const response = await apiClient.get(`/privacy/retention/preview${qs}`);
+  return response.data;
+}
+
+export async function purgeExpiredRecords(retentionDays) {
+  const response = await apiClient.post('/privacy/retention/purge', { retentionDays });
+  return response.data;
+}

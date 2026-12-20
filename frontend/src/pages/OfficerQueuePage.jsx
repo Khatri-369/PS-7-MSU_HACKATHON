@@ -193,7 +193,7 @@ export default function OfficerQueuePage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full min-w-[960px] text-left text-sm">
               <thead>
                 <tr className="border-b border-sentinel-border text-xs uppercase tracking-wider text-slate-400">
                   <th className="pb-3 font-medium">Case ID</th>
