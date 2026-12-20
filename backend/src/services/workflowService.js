@@ -63,7 +63,7 @@ async function appendAuditLog(client, entry) {
 }
 
 async function loadCaseDetailsByScanRow(client, scan, viewerId) {
-  const [headersRes, urlsRes, findingsRes, notesRes, auditRes] = await Promise.all([
+  const [headersRes, urlsRes, findingsRes, notesRes, auditRes, reportRes] = await Promise.all([
     client.from('email_headers').select('*').eq('scan_id', scan.id).maybeSingle(),
     client.from('url_analysis').select('*').eq('scan_id', scan.id),
     client.from('threat_findings').select('*').eq('scan_id', scan.id),
@@ -79,6 +79,13 @@ async function loadCaseDetailsByScanRow(client, scan, viewerId) {
       .select('*')
       .eq('scan_id', scan.id)
       .order('created_at', { ascending: false }),
+    client
+      .from('forensic_reports')
+      .select('report_payload')
+      .eq('scan_id', scan.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   return {
@@ -88,6 +95,7 @@ async function loadCaseDetailsByScanRow(client, scan, viewerId) {
     findings: findingsRes.data || [],
     analystNote: notesRes.data || null,
     auditLogs: auditRes.data || [],
+    reportPayload: reportRes.data?.report_payload || null,
   };
 }
 

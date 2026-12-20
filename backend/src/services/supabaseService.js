@@ -161,6 +161,9 @@ export async function saveScanToDatabase(user, scanResult, clientOverride = null
       analystExplanation: scanResult.threatScore?.analystExplanation || '',
       epistemicNote: scanResult.headerForensics?.summary?.epistemicNote || '',
       sha256Hash: custody.originalFileHash || null,
+      ipIntelligence: scanResult.ipIntelligence || null,
+      domainIntelligence: scanResult.domainIntelligence || null,
+      timeline: scanResult.timeline || [],
     },
   };
 
@@ -453,11 +456,12 @@ export async function getInvestigationById(
     );
   }
 
-  const [headersRes, urlsRes, findingsRes, notesRes] = await Promise.all([
+  const [headersRes, urlsRes, findingsRes, notesRes, reportRes] = await Promise.all([
     client.from('email_headers').select('*').eq('scan_id', scan.id).eq('user_id', userId).maybeSingle(),
     client.from('url_analysis').select('*').eq('scan_id', scan.id).eq('user_id', userId),
     client.from('threat_findings').select('*').eq('scan_id', scan.id).eq('user_id', userId),
     client.from('analyst_notes').select('*').eq('scan_id', scan.id).eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+    client.from('forensic_reports').select('report_payload').eq('scan_id', scan.id).eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
   ]);
 
   return {
@@ -466,6 +470,7 @@ export async function getInvestigationById(
     urls: urlsRes.data || [],
     findings: findingsRes.data || [],
     analystNote: notesRes.data || null,
+    reportPayload: reportRes.data?.report_payload || null,
   };
 }
 

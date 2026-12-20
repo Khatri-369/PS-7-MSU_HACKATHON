@@ -13,6 +13,9 @@ import {
   sanitizeOriginalFilename,
 } from './chainOfCustodyService.js';
 import { analyzeEmailHeaders } from './headerForensicsService.js';
+import { analyzeReceivedIps } from './ipIntelService.js';
+import { lookupDomainIntelligence } from './domainIntelService.js';
+import { buildInvestigationTimeline } from './timelineService.js';
 import { calculateThreatScore } from './threatScoringService.js';
 import { analyzeUrls } from './urlThreatService.js';
 
@@ -210,7 +213,12 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
     const urls = extractUrls(textBody, htmlBody);
     const headerForensics = analyzeEmailHeaders(parsed);
     const urlIntelTimestamp = urls.length > 0 ? new Date().toISOString() : null;
-    const urlIntelligence = await analyzeUrls(urls);
+    const [urlIntelligence, ipIntelligence, domainIntelligence] = await Promise.all([
+      analyzeUrls(urls),
+      analyzeReceivedIps(headerForensics.extracted.receivedChain || []),
+      lookupDomainIntelligence(headerForensics.extracted.senderDomain || ''),
+    ]);
+    headerForensics.extracted.receivedChain = ipIntelligence.enrichedChain;
 
     const scannedAt = new Date().toISOString();
     const dateStamp = scannedAt.slice(0, 10).replace(/-/g, '');
@@ -235,6 +243,13 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
       receivedHeaders,
       headerForensics,
       urlIntelligence,
+      ipIntelligence: {
+        lookupTimestamp: ipIntelligence.lookupTimestamp,
+        summary: ipIntelligence.summary,
+        disclaimer: ipIntelligence.disclaimer,
+        results: ipIntelligence.results,
+      },
+      domainIntelligence,
     };
 
     const aiAnalysis = await analyzeEmailWithAiSafe(baseResult);
@@ -256,11 +271,19 @@ export async function scanEmlFile(filePath, fileMeta = {}) {
       analysisStatus: 'completed',
     });
 
+    const timeline = buildInvestigationTimeline({
+      ...baseResult,
+      aiAnalysis,
+      threatScore,
+      chainOfCustody,
+    });
+
     return {
       ...baseResult,
       aiAnalysis,
       threatScore,
       chainOfCustody,
+      timeline,
     };
   } catch (error) {
     if (error instanceof AppError) {
@@ -392,7 +415,12 @@ export async function scanPastedEmail({
   }
 
   const urlIntelTimestamp = urls.length > 0 ? new Date().toISOString() : null;
-  const urlIntelligence = await analyzeUrls(urls);
+  const [urlIntelligence, ipIntelligence, domainIntelligence] = await Promise.all([
+    analyzeUrls(urls),
+    analyzeReceivedIps(headerForensics.extracted.receivedChain || []),
+    lookupDomainIntelligence(headerForensics.extracted.senderDomain || ''),
+  ]);
+  headerForensics.extracted.receivedChain = ipIntelligence.enrichedChain;
 
   const scannedAt = new Date().toISOString();
   const dateStamp = scannedAt.slice(0, 10).replace(/-/g, '');
@@ -417,6 +445,13 @@ export async function scanPastedEmail({
     receivedHeaders,
     headerForensics,
     urlIntelligence,
+    ipIntelligence: {
+      lookupTimestamp: ipIntelligence.lookupTimestamp,
+      summary: ipIntelligence.summary,
+      disclaimer: ipIntelligence.disclaimer,
+      results: ipIntelligence.results,
+    },
+    domainIntelligence,
   };
 
   const aiAnalysis = await analyzeEmailWithAiSafe(baseResult);
@@ -438,11 +473,19 @@ export async function scanPastedEmail({
     analysisStatus: 'completed',
   });
 
+  const timeline = buildInvestigationTimeline({
+    ...baseResult,
+    aiAnalysis,
+    threatScore,
+    chainOfCustody,
+  });
+
   return {
     ...baseResult,
     aiAnalysis,
     threatScore,
     chainOfCustody,
+    timeline,
   };
 }
 
@@ -550,11 +593,19 @@ export async function scanScreenshotFile(filePath, fileMeta = {}) {
       analysisStatus: aiAnalysis?.status === 'completed' ? 'completed' : 'partial-ai-unavailable',
     });
 
+    const timeline = buildInvestigationTimeline({
+      ...baseResult,
+      aiAnalysis,
+      threatScore,
+      chainOfCustody,
+    });
+
     return {
       ...baseResult,
       aiAnalysis,
       threatScore,
       chainOfCustody,
+      timeline,
     };
   } catch (error) {
     if (error instanceof AppError) throw error;

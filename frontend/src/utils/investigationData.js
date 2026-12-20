@@ -202,7 +202,7 @@ export function buildIocsFromSession(scans = [], search = '') {
  */
 export function normalizeDbInvestigation(detail) {
   if (!detail?.scan) return null;
-  const { scan, headers, urls = [], findings = [], analystNote } = detail;
+  const { scan, headers, urls = [], findings = [], analystNote, reportPayload = null } = detail;
 
   const verifiedScore = findings
     .filter((f) => f.evidence_type === 'verified-malicious')
@@ -341,5 +341,8 @@ export function normalizeDbInvestigation(detail) {
       analystExplanation: `Persisted score ${scan.risk_score ?? 0}/100 (${scan.risk_category || 'LOW'}) loaded from Supabase PostgreSQL.`,
     },
     chainOfCustody: custody,
+    ipIntelligence: reportPayload?.ipIntelligence || null,
+    domainIntelligence: reportPayload?.domainIntelligence || null,
+    timeline: Array.isArray(reportPayload?.timeline) ? reportPayload.timeline : [],
   };
 }
