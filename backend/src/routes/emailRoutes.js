@@ -7,14 +7,23 @@ import {
   getRecentAnalyses,
   getThreatIntelIocsEndpoint,
   previewParsedEmail,
+  scanPastedTextEmail,
   scanUploadedEmail,
+  scanUploadedScreenshot,
   updateInvestigationNote,
   verifyInvestigationIntegrity,
   verifyUploadedIntegrity,
 } from '../controllers/emailController.js';
-import { optionalAuth, requireAuth } from '../middleware/authMiddleware.js';
+import {
+  getAuditTrailEndpoint,
+  reportToOfficerEndpoint,
+} from '../controllers/workflowController.js';
+import { optionalAuth, requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { createRateLimiter } from '../middleware/rateLimiter.js';
-import { uploadEmlMiddleware } from '../middleware/uploadMiddleware.js';
+import {
+  uploadEmlMiddleware,
+  uploadScreenshotMiddleware,
+} from '../middleware/uploadMiddleware.js';
 import { requireFields } from '../middleware/validateRequest.js';
 
 const router = Router();
@@ -52,11 +61,15 @@ router.get('/dashboard/stats', requireAuth, getDashboardStatsEndpoint);
 router.get('/intelligence/iocs', requireAuth, getThreatIntelIocsEndpoint);
 router.post('/verify-integrity', optionalAuth, verifyLimiter, uploadEmlMiddleware, verifyUploadedIntegrity);
 router.post('/scan', optionalAuth, scanLimiter, uploadEmlMiddleware, scanUploadedEmail);
+router.post('/scan-text', optionalAuth, scanLimiter, requireFields(['rawText']), scanPastedTextEmail);
+router.post('/scan-screenshot', optionalAuth, scanLimiter, uploadScreenshotMiddleware, scanUploadedScreenshot);
 router.post('/analyze-ai', requireAuth, aiLimiter, requireFields(['subject']), analyzeEmailAiEndpoint);
 router.post('/parse-preview', previewLimiter, requireFields(['rawEmail']), previewParsedEmail);
 
 router.get('/:investigationId', requireAuth, getInvestigationDetail);
-router.put('/:investigationId/notes', requireAuth, updateInvestigationNote);
+router.put('/:investigationId/notes', requireAuth, requireRole('analyst', 'authority'), updateInvestigationNote);
+router.post('/:investigationId/report-to-officer', requireAuth, reportToOfficerEndpoint);
+router.get('/:investigationId/audit-log', requireAuth, getAuditTrailEndpoint);
 router.post(
   '/:investigationId/verify-integrity',
   requireAuth,

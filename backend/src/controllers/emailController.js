@@ -3,7 +3,12 @@ import { AppError } from '../middleware/errorHandler.js';
 import { isSupabaseConfigured } from '../config/env.js';
 import { analyzeEmailWithAi } from '../services/aiService.js';
 import { verifyEvidenceIntegrity } from '../services/chainOfCustodyService.js';
-import { parseRawEmail, scanEmlFile } from '../services/emailParserService.js';
+import {
+  parseRawEmail,
+  scanEmlFile,
+  scanPastedEmail,
+  scanScreenshotFile,
+} from '../services/emailParserService.js';
 import {
   getDashboardStats,
   getInvestigationById,
@@ -216,6 +221,89 @@ export async function verifyInvestigationIntegrity(req, res, next) {
   }
 }
 
+async function handleScanPersistence(req, result) {
+  const isDemoScan = String(req.body?.demoMode || '').toLowerCase() === 'true';
+  if (isDemoScan) {
+    return {
+      persisted: false,
+      code: 'DEMO_MODE',
+      reason: 'Demo sample scans are kept separate from persisted Supabase investigations.',
+    };
+  }
+  if (!req.user?.id) {
+    return {
+      persisted: false,
+      code: 'AUTH_REQUIRED',
+      reason:
+        'Not saved to Supabase: sign in with a MailSentinel account (or provide a valid Supabase JWT) before scanning.',
+    };
+  }
+  try {
+    return await saveScanToDatabase(req.user, result);
+  } catch (dbErr) {
+    console.error(
+      `[MailSentinel Persistence Error] Investigation=${result.investigationId} User=${req.user.id}:`,
+      dbErr
+    );
+    return {
+      persisted: false,
+      code: dbErr.code || 'DB_PERSIST_ERROR',
+      reason:
+        process.env.NODE_ENV === 'production'
+          ? 'Failed to persist scan to Supabase PostgreSQL.'
+          : dbErr.message,
+    };
+  }
+}
+
+export async function scanPastedTextEmail(req, res, next) {
+  try {
+    const result = await scanPastedEmail({
+      rawText: req.body?.rawText,
+      sender: req.body?.sender,
+      subject: req.body?.subject,
+      replyTo: req.body?.replyTo,
+    });
+    const persistence = await handleScanPersistence(req, result);
+    res.status(200).json({
+      success: true,
+      data: { ...result, persistence },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function scanUploadedScreenshot(req, res, next) {
+  const uploadedPath = req.file?.path;
+  try {
+    if (!req.file) {
+      throw new AppError(
+        'No screenshot image uploaded. Attach a PNG/JPEG/WEBP under the "screenshotFile" field.',
+        400,
+        'MISSING_FILE'
+      );
+    }
+
+    const result = await scanScreenshotFile(req.file.path, {
+      originalName: req.file.originalname,
+      size: req.file.size,
+      uploadTimestamp: new Date().toISOString(),
+    });
+    const persistence = await handleScanPersistence(req, result);
+    res.status(200).json({
+      success: true,
+      data: { ...result, persistence },
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    if (uploadedPath) {
+      await fs.unlink(uploadedPath).catch(() => {});
+    }
+  }
+}
+
 export async function previewParsedEmail(req, res, next) {
   try {
     const { rawEmail } = req.body;
@@ -322,7 +410,9 @@ export async function updateInvestigationNote(req, res, next) {
     const updated = await upsertAnalystNote(
       req.user.id,
       req.params.investigationId,
-      req.body
+      req.body,
+      null,
+      req.user.role
     );
     res.status(200).json({
       success: true,

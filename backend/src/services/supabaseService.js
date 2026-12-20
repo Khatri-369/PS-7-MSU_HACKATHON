@@ -80,6 +80,7 @@ export async function saveScanToDatabase(user, scanResult, clientOverride = null
     };
   }
 
+  const initialStatus = ['analyst', 'authority'].includes(user.role) ? 'In Review' : 'Open';
   const custody = scanResult.chainOfCustody || {};
   const scanInsert = {
     user_id: user.id,
@@ -99,7 +100,7 @@ export async function saveScanToDatabase(user, scanResult, clientOverride = null
     ai_classification: scanResult.aiAnalysis?.result?.classification || null,
     ai_confidence: scanResult.aiAnalysis?.result?.confidence ?? null,
     ai_summary: scanResult.aiAnalysis?.result?.summary || null,
-    investigation_status: 'Open',
+    investigation_status: initialStatus,
     sha256_hash: custody.originalFileHash || null,
     hash_algorithm: custody.hashAlgorithm || 'SHA-256',
     upload_timestamp: custody.uploadTimestamp || null,
@@ -180,6 +181,7 @@ export async function saveScanToDatabase(user, scanResult, clientOverride = null
         persisted: true,
         scanId: rpcRes.data.scan_id,
         investigationId: rpcRes.data.investigation_id || scanResult.investigationId,
+        investigationStatus: initialStatus,
         atomicMode: 'rpc-transaction',
         savedCounts: {
           email_scans: 1,
@@ -314,6 +316,7 @@ export async function saveScanToDatabase(user, scanResult, clientOverride = null
     persisted: true,
     scanId,
     investigationId: scanRow.investigation_id || scanResult.investigationId,
+    investigationStatus: initialStatus,
     atomicMode: 'compensating-rollback',
     savedCounts: {
       email_scans: 1,
@@ -501,7 +504,8 @@ export async function upsertAnalystNote(
   userId,
   investigationId,
   { noteText = '', investigationStatus = 'Open' },
-  clientOverride = null
+  clientOverride = null,
+  actorRole = 'analyst'
 ) {
   const client = clientOverride || getSupabaseClient();
   if (!client) {
@@ -509,6 +513,13 @@ export async function upsertAnalystNote(
   }
   if (!userId) {
     throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
+  }
+  if (!['analyst', 'authority'].includes(actorRole)) {
+    throw new AppError(
+      'Only Cyber Officers or Authority personnel can update investigation status and analyst notes.',
+      403,
+      'FORBIDDEN_ROLE'
+    );
   }
 
   const safeStatus = String(investigationStatus || 'Open');
@@ -529,14 +540,32 @@ export async function upsertAnalystNote(
     );
   }
 
-  const { data: scan, error: findErr } = await client
+  // Officers/Authority can update their own scans OR any user-reported / escalated case.
+  let scanQuery = client
     .from('email_scans')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('investigation_id', investigationId)
-    .single();
+    .select('id, user_id, investigation_status, reported_to_officer, escalated_to_authority')
+    .eq('investigation_id', investigationId);
+
+  if (actorRole === 'analyst') {
+    scanQuery = scanQuery.or(`user_id.eq.${userId},reported_to_officer.eq.true`);
+  }
+
+  const { data: scan, error: findErr } = await scanQuery.single();
 
   if (findErr || !scan) {
+    throw new AppError(
+      `Investigation ${investigationId} not found.`,
+      404,
+      'INVESTIGATION_NOT_FOUND'
+    );
+  }
+
+  if (
+    actorRole === 'authority' &&
+    scan.user_id !== userId &&
+    !scan.reported_to_officer &&
+    !scan.escalated_to_authority
+  ) {
     throw new AppError(
       `Investigation ${investigationId} not found.`,
       404,
@@ -547,8 +576,7 @@ export async function upsertAnalystNote(
   const { error: statusErr } = await client
     .from('email_scans')
     .update({ investigation_status: safeStatus })
-    .eq('id', scan.id)
-    .eq('user_id', userId);
+    .eq('id', scan.id);
   if (statusErr) {
     throw new AppError(statusErr.message, 500, 'DB_STATUS_UPDATE_ERROR');
   }
@@ -557,7 +585,8 @@ export async function upsertAnalystNote(
     .from('analyst_notes')
     .select('id')
     .eq('scan_id', scan.id)
-    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   if (existingNote?.id) {
@@ -568,7 +597,6 @@ export async function upsertAnalystNote(
         investigation_status: safeStatus,
       })
       .eq('id', existingNote.id)
-      .eq('user_id', userId)
       .select('*')
       .single();
 
@@ -580,7 +608,7 @@ export async function upsertAnalystNote(
     .from('analyst_notes')
     .insert({
       scan_id: scan.id,
-      user_id: userId,
+      user_id: scan.user_id,
       note_text: safeNote,
       investigation_status: safeStatus,
     })
