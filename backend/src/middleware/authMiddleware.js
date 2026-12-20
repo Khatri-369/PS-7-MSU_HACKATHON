@@ -45,7 +45,7 @@ export async function requireAuth(req, _res, next) {
   if (!token) {
     return next(
       new AppError(
-        'Authentication required. Provide a valid Supabase Bearer token.',
+        'Please sign in to continue.',
         401,
         'UNAUTHORIZED'
       )
