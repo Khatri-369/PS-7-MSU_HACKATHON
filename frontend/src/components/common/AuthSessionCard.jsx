@@ -125,11 +125,11 @@ export default function AuthSessionCard({ onAuthChange }) {
 
   return (
     <Card
-      title="Analyst Session Authentication"
+      title="Account Session"
       subtitle={
         currentUser
-          ? `Signed in as ${currentUser.email} — all new .eml scans are persisted to Supabase PostgreSQL`
-          : 'Sign in or create a Supabase account so uploaded .eml scans are persisted securely under your user ID'
+          ? `Signed in as ${currentUser.email} — new scans are saved automatically to your workspace.`
+          : 'Sign in or create an account to save scan history and access investigation workflows.'
       }
       action={
         currentUser ? (
@@ -178,7 +178,7 @@ export default function AuthSessionCard({ onAuthChange }) {
               Role: {getRoleLabel(currentUser.role)}
             </Badge>
           </div>
-          <Badge tone="success">Supabase Persistence Active</Badge>
+          <Badge tone="success">Session Active</Badge>
         </div>
       ) : authTab === 'token' ? (
         <form
@@ -191,7 +191,7 @@ export default function AuthSessionCard({ onAuthChange }) {
               type="password"
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Paste Supabase Access Token (JWT)..."
+              placeholder="Paste access token..."
               className="w-full rounded-lg border border-sentinel-border bg-sentinel-bg py-2 pl-9 pr-3 text-xs text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
             />
           </div>

@@ -3,8 +3,12 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+
   body {
-    @apply bg-sentinel-bg text-slate-100 font-sans selection:bg-purple-500/30 selection:text-purple-200;
+    @apply bg-sentinel-bg text-slate-100 font-sans leading-relaxed selection:bg-purple-500/30 selection:text-purple-200;
   }
 
   ::-webkit-scrollbar {
@@ -26,6 +30,27 @@
   }
 }
 
+/* Global readability boost: eliminate strained 10-12px micro-text across all pages */
+.text-\[10px\] {
+  font-size: 0.78rem !important;
+  line-height: 1.35 !important;
+}
+
+.text-\[11px\] {
+  font-size: 0.84rem !important;
+  line-height: 1.4 !important;
+}
+
+.text-xs {
+  font-size: 0.9rem !important;
+  line-height: 1.48 !important;
+}
+
+.text-sm {
+  font-size: 0.98rem !important;
+  line-height: 1.52 !important;
+}
+
 @keyframes pageFadeIn {
   from {
     opacity: 0;
@@ -41,7 +66,265 @@
   animation: pageFadeIn 220ms ease-out forwards;
 }
 
+/* ============================================================
+   Light Enterprise Workspace Theme (Sidebar remains dark navy)
+   ============================================================ */
+.workspace-light {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.workspace-light::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.workspace-light::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+.workspace-light::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Primary surfaces & cards */
+.workspace-light .bg-sentinel-navy,
+.workspace-light .bg-sentinel-navy\/90,
+.workspace-light .bg-sentinel-navy\/95,
+.workspace-light .bg-sentinel-surface {
+  background-color: #ffffff !important;
+}
+
+.workspace-light .bg-sentinel-bg,
+.workspace-light .bg-sentinel-bg\/60,
+.workspace-light .bg-sentinel-bg\/70,
+.workspace-light .bg-sentinel-bg\/80,
+.workspace-light .bg-slate-800,
+.workspace-light .bg-slate-800\/60,
+.workspace-light .bg-slate-800\/70,
+.workspace-light .bg-slate-800\/80 {
+  background-color: #f1f5f9 !important;
+}
+
+.workspace-light .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+
+.workspace-light .hover\:bg-sentinel-surfaceHover\/60:hover,
+.workspace-light .hover\:bg-sentinel-surfaceHover:hover,
+.workspace-light .hover\:bg-slate-800\/30:hover,
+.workspace-light .hover\:bg-slate-800\/70:hover,
+.workspace-light .hover\:bg-sentinel-bg:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* Crisp light borders */
+.workspace-light .border-sentinel-border,
+.workspace-light .border-sentinel-border\/60,
+.workspace-light .border-sentinel-border\/80,
+.workspace-light .divide-sentinel-border\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* Typography hierarchy */
+.workspace-light .text-white {
+  color: #0f172a !important;
+}
+
+.workspace-light button.bg-blue-600,
+.workspace-light button.bg-red-600,
+.workspace-light button.bg-blue-600 *,
+.workspace-light button.bg-red-600 *,
+.workspace-light .bg-blue-600.text-white,
+.workspace-light .bg-blue-600\/90.text-white {
+  color: #ffffff !important;
+}
+
+.workspace-light .text-slate-100,
+.workspace-light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+.workspace-light .text-slate-300 {
+  color: #334155 !important;
+}
+
+.workspace-light .text-slate-400,
+.workspace-light .text-slate-500 {
+  color: #64748b !important;
+}
+
+.workspace-light .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+.workspace-light .text-blue-200,
+.workspace-light .text-blue-300,
+.workspace-light .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+.workspace-light .text-purple-100,
+.workspace-light .text-purple-200,
+.workspace-light .text-purple-300,
+.workspace-light .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+.workspace-light .text-emerald-200,
+.workspace-light .text-emerald-300,
+.workspace-light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+.workspace-light .text-amber-100,
+.workspace-light .text-amber-200,
+.workspace-light .text-amber-200\/90,
+.workspace-light .text-amber-300,
+.workspace-light .text-amber-400 {
+  color: #b45309 !important;
+}
+
+.workspace-light .text-red-200,
+.workspace-light .text-red-300,
+.workspace-light .text-red-400 {
+  color: #b91c1c !important;
+}
+
+/* Soft tinted alert/status banners on white canvas (catches all opacity variants) */
+.workspace-light [class*="bg-blue-950"],
+.workspace-light [class*="bg-blue-900"],
+.workspace-light [class*="bg-blue-500/"] {
+  background-color: #eff6ff !important;
+}
+
+.workspace-light [class*="bg-purple-950"],
+.workspace-light [class*="bg-purple-900"],
+.workspace-light [class*="bg-purple-500/"] {
+  background-color: #f5f3ff !important;
+}
+
+.workspace-light [class*="bg-emerald-950"],
+.workspace-light [class*="bg-emerald-900"],
+.workspace-light [class*="bg-emerald-500/"] {
+  background-color: #ecfdf5 !important;
+}
+
+.workspace-light [class*="bg-amber-950"],
+.workspace-light [class*="bg-amber-900"],
+.workspace-light [class*="bg-amber-500/"] {
+  background-color: #fffbeb !important;
+}
+
+.workspace-light [class*="bg-red-950"],
+.workspace-light [class*="bg-red-900"],
+.workspace-light [class*="bg-red-500/"] {
+  background-color: #fef2f2 !important;
+}
+
+/* Readable dark tinted text across all opacity variants */
+.workspace-light [class*="text-blue-200"],
+.workspace-light [class*="text-blue-300"],
+.workspace-light [class*="text-blue-400"] {
+  color: #1d4ed8 !important;
+}
+
+.workspace-light [class*="text-purple-100"],
+.workspace-light [class*="text-purple-200"],
+.workspace-light [class*="text-purple-300"],
+.workspace-light [class*="text-purple-400"] {
+  color: #6d28d9 !important;
+}
+
+.workspace-light [class*="text-emerald-100"],
+.workspace-light [class*="text-emerald-200"],
+.workspace-light [class*="text-emerald-300"],
+.workspace-light [class*="text-emerald-400"] {
+  color: #047857 !important;
+}
+
+.workspace-light [class*="text-amber-100"],
+.workspace-light [class*="text-amber-200"],
+.workspace-light [class*="text-amber-300"],
+.workspace-light [class*="text-amber-400"] {
+  color: #b45309 !important;
+}
+
+.workspace-light [class*="text-red-100"],
+.workspace-light [class*="text-red-200"],
+.workspace-light [class*="text-red-300"],
+.workspace-light [class*="text-red-400"] {
+  color: #b91c1c !important;
+}
+
+/* Soft tinted borders */
+.workspace-light [class*="border-red-500"] {
+  border-color: #fecaca !important;
+}
+.workspace-light [class*="border-amber-500"] {
+  border-color: #fde68a !important;
+}
+.workspace-light [class*="border-emerald-500"] {
+  border-color: #a7f3d0 !important;
+}
+.workspace-light [class*="border-blue-500"] {
+  border-color: #bfdbfe !important;
+}
+.workspace-light [class*="border-purple-500"] {
+  border-color: #ddd6fe !important;
+}
+
+/* Clean light form controls */
+.workspace-light input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.workspace-light select,
+.workspace-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.workspace-light input::placeholder,
+.workspace-light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.workspace-light option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Subtle clean shadow on cards */
+.workspace-light section.rounded-xl {
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04) !important;
+}
+
+/* Keep Campaign SVG graph readable on light background */
+.workspace-light svg rect[fill="#0f172a"] {
+  fill: #ffffff !important;
+  stroke: #cbd5e1 !important;
+}
+
+.workspace-light svg text[fill="#e2e8f0"],
+.workspace-light svg text[fill="#f8fafc"] {
+  fill: #0f172a !important;
+}
+
+.workspace-light svg circle[fill="#111827"] {
+  fill: #f8fafc !important;
+}
+
+.workspace-light svg text[fill="#94a3b8"] {
+  fill: #475569 !important;
+}
+
 @media print {
+  html,
+  body,
+  .app-shell,
+  .app-main-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
   aside,
   header,
   .no-print {
