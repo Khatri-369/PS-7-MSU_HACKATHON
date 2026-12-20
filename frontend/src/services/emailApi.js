@@ -15,6 +15,23 @@ export async function scanEmlFile(file, { demoMode = false } = {}) {
   return response.data;
 }
 
+export async function scanPastedEmailText({ rawText, sender = '', subject = '', replyTo = '' }) {
+  const response = await apiClient.post('/emails/scan-text', {
+    rawText,
+    sender,
+    subject,
+    replyTo,
+  });
+  return response.data;
+}
+
+export async function scanScreenshotImage(file) {
+  const formData = new FormData();
+  formData.append('screenshotFile', file);
+  const response = await apiClient.post('/emails/scan-screenshot', formData);
+  return response.data;
+}
+
 export async function loginAccount({ email, password }) {
   const response = await apiClient.post('/auth/login', { email, password });
   return response.data;
@@ -27,6 +44,71 @@ export async function registerAccount({ email, password, fullName = '' }) {
 
 export async function fetchCurrentUser() {
   const response = await apiClient.get('/auth/me');
+  return response.data;
+}
+
+export async function reportCaseToOfficer(investigationId, note = '') {
+  const response = await apiClient.post(
+    `/emails/${encodeURIComponent(investigationId)}/report-to-officer`,
+    { note }
+  );
+  return response.data;
+}
+
+export async function fetchAuditLog(investigationId) {
+  const response = await apiClient.get(
+    `/emails/${encodeURIComponent(investigationId)}/audit-log`
+  );
+  return response.data;
+}
+
+export async function fetchOfficerQueue(params = {}) {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  });
+  const qs = sp.toString();
+  const response = await apiClient.get(`/officer/cases${qs ? `?${qs}` : ''}`);
+  return response.data;
+}
+
+export async function fetchOfficerCaseDetail(investigationId) {
+  const response = await apiClient.get(
+    `/officer/cases/${encodeURIComponent(investigationId)}`
+  );
+  return response.data;
+}
+
+export async function escalateCaseToAuthority(investigationId, reason) {
+  const response = await apiClient.post(
+    `/officer/cases/${encodeURIComponent(investigationId)}/escalate`,
+    { reason }
+  );
+  return response.data;
+}
+
+export async function fetchAuthorityEscalations(params = {}) {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+  });
+  const qs = sp.toString();
+  const response = await apiClient.get(`/authority/escalations${qs ? `?${qs}` : ''}`);
+  return response.data;
+}
+
+export async function fetchAuthorityCaseDetail(investigationId) {
+  const response = await apiClient.get(
+    `/authority/escalations/${encodeURIComponent(investigationId)}`
+  );
+  return response.data;
+}
+
+export async function recordAuthorityDecision(investigationId, { decision, decisionNote }) {
+  const response = await apiClient.post(
+    `/authority/escalations/${encodeURIComponent(investigationId)}/decision`,
+    { decision, decisionNote }
+  );
   return response.data;
 }
 

@@ -267,6 +267,16 @@ export function normalizeDbInvestigation(detail) {
     attachmentFilenames: Array.isArray(scan.attachment_filenames) ? scan.attachment_filenames : [],
     investigationStatus: analystNote?.investigation_status || scan.investigation_status || 'Open',
     analystNotes: analystNote?.note_text || '',
+    reportedToOfficer: Boolean(scan.reported_to_officer),
+    reportedAt: scan.reported_at || null,
+    reportedNote: scan.reported_note || '',
+    escalatedToAuthority: Boolean(scan.escalated_to_authority),
+    escalatedAt: scan.escalated_at || null,
+    escalationReason: scan.escalation_reason || '',
+    departmentDecision: scan.department_decision || '',
+    departmentDecisionNote: scan.department_decision_note || '',
+    departmentDecidedAt: scan.department_decided_at || null,
+    auditLogs: Array.isArray(detail.auditLogs) ? detail.auditLogs : [],
     headerForensics: {
       extracted: {
         fromAddress: headers?.from_address || null,
