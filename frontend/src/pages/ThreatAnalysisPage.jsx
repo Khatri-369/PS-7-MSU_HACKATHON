@@ -17,6 +17,11 @@ import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
 import {
+  DomainIntelligenceCard,
+  InvestigationTimelineCard,
+  IpIntelligenceCard,
+} from '../components/forensics/Phase2IntelCards.jsx';
+import {
   fetchInvestigationDetail,
   fetchInvestigationHistory,
   reportCaseToOfficer,
@@ -168,8 +173,7 @@ export default function ThreatAnalysisPage() {
             <ShieldAlert className="mb-3 h-10 w-10 text-slate-600" />
             <h2 className="text-base font-semibold text-white">No Real Investigation Selected</h2>
             <p className="mt-1 max-w-md text-xs text-slate-400">
-              All sample mock investigations have been removed. Scan an .eml file in Email Scanner
-              or connect your Supabase Analyst Token on Investigation History to inspect real records.
+              Scan an .eml file in Email Scanner or sign in on Settings to inspect saved cases.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Button onClick={() => navigate('/scanner')}>
@@ -388,8 +392,8 @@ export default function ThreatAnalysisPage() {
     <div className="space-y-6">
       <PageHeader
         title="Threat Analysis"
-        subtitle="Forensic breakdown of real scanned headers, IOCs, relay hops, and custody metadata."
-        badgeText={activeRecord.source === 'supabase' ? 'Supabase Record' : 'Session Scan'}
+        subtitle="Detailed forensic breakdown of headers, IOCs, relay hops, and integrity metadata."
+        badgeText={activeRecord.source === 'supabase' ? 'Saved Case' : 'Session Scan'}
         actions={
           <Button
             variant="secondary"
@@ -595,7 +599,7 @@ export default function ThreatAnalysisPage() {
             </div>
           </Card>
 
-          <Card title="Observed Relay IPs" subtitle="No fabricated geolocation — Phase 2 adds ASN/GeoIP">
+          <Card title="Observed Relay IPs" subtitle="Fallback summary when live IP enrichment is unavailable">
             <div className="space-y-2.5 text-xs">
               {publicIps.length > 0 ? (
                 publicIps.map((hop) => (
@@ -608,8 +612,7 @@ export default function ThreatAnalysisPage() {
                       <span className="font-mono text-purple-300">{hop.ip}</span>
                     </div>
                     <p className="mt-1 text-[11px] text-slate-400">
-                      Eligible public IP ({hop.ipClassification.reason}). Geolocation lookup will
-                      be enabled in Phase 2 (approximate network location only).
+                      Eligible public IP ({hop.ipClassification.reason}).
                     </p>
                   </div>
                 ))
@@ -623,6 +626,12 @@ export default function ThreatAnalysisPage() {
           </Card>
         </div>
       </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <IpIntelligenceCard ipIntelligence={activeRecord.ipIntelligence} />
+        <DomainIntelligenceCard domainIntelligence={activeRecord.domainIntelligence} />
+      </div>
+      <InvestigationTimelineCard timeline={activeRecord.timeline} />
     </div>
   );
 }

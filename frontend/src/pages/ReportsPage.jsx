@@ -15,6 +15,11 @@ import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
 import {
+  DomainIntelligenceCard,
+  InvestigationTimelineCard,
+  IpIntelligenceCard,
+} from '../components/forensics/Phase2IntelCards.jsx';
+import {
   escalateCaseToAuthority,
   fetchAuditLog,
   fetchAuthorityCaseDetail,
@@ -175,7 +180,7 @@ export default function ReportsPage() {
           noteText: nextNotes,
         });
       } catch (err) {
-        setNotesSaveError(err.message || 'Failed to save notes to Supabase.');
+        setNotesSaveError(err.message || 'Failed to save notes.');
         return;
       }
     }
@@ -188,7 +193,7 @@ export default function ReportsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Email Forensic Investigation Report"
-          subtitle={`Loading investigation ${requestedId} from Supabase...`}
+          subtitle={`Loading investigation ${requestedId}...`}
         />
         <Card>
           <div className="py-14">
@@ -257,7 +262,7 @@ export default function ReportsPage() {
               </Button>
               <Button
                 onClick={() =>
-                  exportForensicPdf(activeScan, { status, analystNotes })
+                  exportForensicPdf(activeScan, { status, analystNotes, auditLogs })
                 }
               >
                 <Download className="h-4 w-4" />
@@ -630,6 +635,13 @@ export default function ReportsPage() {
         </Card>
       </div>
 
+      {/* Phase 2: IP/ASN Intelligence, Live DNS & Investigation Timeline */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <IpIntelligenceCard ipIntelligence={activeScan.ipIntelligence} />
+        <DomainIntelligenceCard domainIntelligence={activeScan.domainIntelligence} />
+      </div>
+      <InvestigationTimelineCard timeline={activeScan.timeline} />
+
       {/* 8. Case Status & Notes (Read-only for Reporters; Editable for Cyber Officers & Authority) */}
       <Card
         className="print-surface"
@@ -786,7 +798,7 @@ export default function ReportsPage() {
                   {notesSavedNotice && (
                     <span className="inline-flex items-center gap-1 text-emerald-400">
                       <CheckCircle2 className="h-4 w-4" />
-                      {activeScan.source === 'supabase' ? 'Saved to Supabase' : 'Saved to session'}
+                      {activeScan.source === 'supabase' ? 'Saved' : 'Saved to session'}
                     </span>
                   )}
                   <Button

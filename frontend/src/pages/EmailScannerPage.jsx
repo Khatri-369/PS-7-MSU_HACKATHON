@@ -25,6 +25,11 @@ import Card from '../components/common/Card.jsx';
 import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
+import {
+  DomainIntelligenceCard,
+  InvestigationTimelineCard,
+  IpIntelligenceCard,
+} from '../components/forensics/Phase2IntelCards.jsx';
 import { DEMO_SAMPLE_EMAILS } from '../data/demoSampleEmails.js';
 import {
   reportCaseToOfficer,
@@ -238,8 +243,8 @@ export default function EmailScannerPage() {
       }
       setScanResult(tagged);
       const persistNote = data.persistence?.persisted
-        ? ' Saved to Supabase PostgreSQL.'
-        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
+        ? ' Saved to your workspace.'
+        : ` Not saved (${data.persistence?.reason || 'sign in to save history'}).`;
       setSuccessMessage(
         `${demoMode ? '[DEMO MODE] ' : ''}Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
       );
@@ -308,8 +313,8 @@ export default function EmailScannerPage() {
       saveScanResult(tagged);
       setScanResult(tagged);
       const persistNote = data.persistence?.persisted
-        ? ' Saved to Supabase PostgreSQL.'
-        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
+        ? ' Saved to your workspace.'
+        : ` Not saved (${data.persistence?.reason || 'sign in to save history'}).`;
       setSuccessMessage(
         `Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
       );
@@ -342,8 +347,8 @@ export default function EmailScannerPage() {
       saveScanResult(tagged);
       setScanResult(tagged);
       const persistNote = data.persistence?.persisted
-        ? ' Saved to Supabase PostgreSQL.'
-        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
+        ? ' Saved to your workspace.'
+        : ` Not saved (${data.persistence?.reason || 'sign in to save history'}).`;
       setSuccessMessage(
         `Screenshot scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
       );
@@ -377,8 +382,7 @@ export default function EmailScannerPage() {
     <div className="space-y-6">
       <PageHeader
         title="Email Scanner"
-        subtitle="Upload an .eml file to securely parse headers, sender metadata, URLs, attachments, and relay hops."
-        badgeText="POST /api/emails/scan"
+        subtitle="Upload an .eml file, paste email text, or drop a screenshot for instant threat analysis."
       />
 
       {error && (
@@ -410,7 +414,7 @@ export default function EmailScannerPage() {
             {scanResult?.persistence?.persisted ? (
               <>
                 <Badge tone="success">
-                  Supabase Saved ({scanResult.persistence.investigationStatus || (isOfficer ? 'In Review' : 'Open')})
+                  Saved ({scanResult.persistence.investigationStatus || (isOfficer ? 'In Review' : 'Open')})
                 </Badge>
                 {isOfficer ? (
                   <Button
@@ -434,7 +438,7 @@ export default function EmailScannerPage() {
                 )}
               </>
             ) : !scanResult?.isDemo ? (
-              <Button size="sm" variant="secondary" onClick={() => navigate('/history')}>
+              <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(new Event('mailsentinel-open-auth'))}>
                 Sign In to Save
               </Button>
             ) : (
@@ -1356,6 +1360,13 @@ export default function EmailScannerPage() {
               </p>
             )}
           </Card>
+
+          {/* Phase 2: IP/ASN Intelligence, Live DNS & Investigation Timeline */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <IpIntelligenceCard ipIntelligence={scanResult.ipIntelligence} />
+            <DomainIntelligenceCard domainIntelligence={scanResult.domainIntelligence} />
+          </div>
+          <InvestigationTimelineCard timeline={scanResult.timeline} />
 
           {/* Email Body & HTML Body */}
           <Card
