@@ -16,6 +16,10 @@ const env = Object.freeze({
   supabase: {
     url: process.env.SUPABASE_URL || '',
     serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+    // Explicitly disabled in production so public deployments always enforce email confirmation.
+    autoConfirmSignup:
+      (process.env.NODE_ENV || 'development') !== 'production' &&
+      process.env.AUTO_CONFIRM_SIGNUP === 'true',
   },
   ai: {
     apiKey: process.env.AI_API_KEY || '',
