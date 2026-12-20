@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Shield } from 'lucide-react';
+import AuthSessionCard from '../components/common/AuthSessionCard.jsx';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import Card from '../components/common/Card.jsx';
@@ -21,9 +22,11 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Platform Settings"
-        subtitle="Configure privacy masking, retention policies, and analyst preferences."
-        badgeText="Local UI Preferences"
+        subtitle="Manage your analyst account session, privacy masking, and retention preferences."
+        badgeText="Account & Settings"
       />
+
+      <AuthSessionCard />
 
       <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-2">
         <Card
