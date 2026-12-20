@@ -1,8 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/layout/Layout.jsx';
 import AuthorityPanelPage from './pages/AuthorityPanelPage.jsx';
+import CampaignIntelligencePage from './pages/CampaignIntelligencePage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import EmailScannerPage from './pages/EmailScannerPage.jsx';
+import EvaluationDashboardPage from './pages/EvaluationDashboardPage.jsx';
 import InvestigationHistoryPage from './pages/InvestigationHistoryPage.jsx';
 import OfficerQueuePage from './pages/OfficerQueuePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
@@ -22,6 +24,8 @@ export default function App() {
           <Route path="/officer" element={<OfficerQueuePage />} />
           <Route path="/authority" element={<AuthorityPanelPage />} />
           <Route path="/intelligence" element={<ThreatIntelligencePage />} />
+          <Route path="/campaigns" element={<CampaignIntelligencePage />} />
+          <Route path="/evaluation" element={<EvaluationDashboardPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
