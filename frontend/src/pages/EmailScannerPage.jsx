@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
+  ClipboardPaste,
   Copy,
   FileBarChart2,
   FileCheck2,
   FileUp,
   Fingerprint,
+  Image as ImageIcon,
   Link2,
   Mail,
   Paperclip,
@@ -24,8 +26,15 @@ import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
 import { DEMO_SAMPLE_EMAILS } from '../data/demoSampleEmails.js';
-import { scanEmlFile, verifyEvidenceIntegrity } from '../services/emailApi.js';
+import {
+  reportCaseToOfficer,
+  scanEmlFile,
+  scanPastedEmailText,
+  scanScreenshotImage,
+  verifyEvidenceIntegrity,
+} from '../services/emailApi.js';
 import { saveDemoScanResult, saveScanResult } from '../utils/scanSession.js';
+import { getStoredRole } from '../utils/statusStyles.js';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -67,7 +76,19 @@ export default function EmailScannerPage() {
   const [verifyingIntegrity, setVerifyingIntegrity] = useState(false);
   const [integrityResult, setIntegrityResult] = useState(null);
   const [integrityError, setIntegrityError] = useState('');
+  const [reportingOfficer, setReportingOfficer] = useState(false);
+  const [reportedNotice, setReportedNotice] = useState('');
+  const [inputMode, setInputMode] = useState('eml'); // 'eml' | 'text' | 'screenshot'
+  const [pastedText, setPastedText] = useState('');
+  const [pastedSender, setPastedSender] = useState('');
+  const [pastedSubject, setPastedSubject] = useState('');
+  const [pastedReplyTo, setPastedReplyTo] = useState('');
+  const [screenshotFile, setScreenshotFile] = useState(null);
+  const [screenshotPreview, setScreenshotPreview] = useState('');
+  const screenshotInputRef = useRef(null);
   const verifyFileInputRef = useRef(null);
+  const userRole = getStoredRole();
+  const isOfficer = userRole === 'analyst' || userRole === 'authority';
 
   function validateFile(file) {
     if (!file) return 'No file selected.';
@@ -233,7 +254,123 @@ export default function EmailScannerPage() {
   }
 
   function handleScanEmail() {
+    setReportedNotice('');
     return executeScan(selectedFile, isDemoFile);
+  }
+
+  function handleSelectScreenshot(file) {
+    if (!file) return;
+    const lower = (file.name || '').toLowerCase();
+    if (!/\.(png|jpe?g|webp)$/.test(lower)) {
+      setError('Invalid screenshot type. Upload a PNG, JPG, JPEG, or WEBP image.');
+      return;
+    }
+    if (file.size === 0) {
+      setError('Selected screenshot image is empty.');
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setError(`Screenshot size (${formatBytes(file.size)}) exceeds the 5 MB limit.`);
+      return;
+    }
+    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    setError('');
+    setScanResult(null);
+    setSuccessMessage('');
+    setReportedNotice('');
+    setScreenshotFile(file);
+    setScreenshotPreview(URL.createObjectURL(file));
+  }
+
+  async function handleScanPastedText(e) {
+    e.preventDefault();
+    if (!pastedText.trim()) {
+      setError('Please paste email text or headers before scanning.');
+      return;
+    }
+    setScanning(true);
+    setError('');
+    setSuccessMessage('');
+    setReportedNotice('');
+    setScanResult(null);
+    setProgress(40);
+    setScanStage('Analyzing pasted email text, URLs & Gemini AI...');
+    try {
+      const data = await scanPastedEmailText({
+        rawText: pastedText,
+        sender: pastedSender,
+        subject: pastedSubject,
+        replyTo: pastedReplyTo,
+      });
+      const tagged = { ...data, isDemo: false };
+      setProgress(100);
+      setScanStage('Scan complete.');
+      saveScanResult(tagged);
+      setScanResult(tagged);
+      const persistNote = data.persistence?.persisted
+        ? ' Saved to Supabase PostgreSQL.'
+        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
+      setSuccessMessage(
+        `Scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to analyze pasted email text.');
+      setProgress(0);
+      setScanStage('');
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function handleScanScreenshot() {
+    if (!screenshotFile) {
+      setError('Please select a screenshot image first.');
+      return;
+    }
+    setScanning(true);
+    setError('');
+    setSuccessMessage('');
+    setReportedNotice('');
+    setScanResult(null);
+    setProgress(35);
+    setScanStage('Inspecting screenshot via Gemini Vision & checking extracted URLs...');
+    try {
+      const data = await scanScreenshotImage(screenshotFile);
+      const tagged = { ...data, isDemo: false };
+      setProgress(100);
+      setScanStage('Scan complete.');
+      saveScanResult(tagged);
+      setScanResult(tagged);
+      const persistNote = data.persistence?.persisted
+        ? ' Saved to Supabase PostgreSQL.'
+        : ` NOT saved to Supabase (${data.persistence?.reason || 'unauthenticated session'}).`;
+      setSuccessMessage(
+        `Screenshot scan ${data.investigationId} completed — Risk: ${data.threatScore?.riskCategory || 'LOW'} (${data.threatScore?.riskScore ?? 0}/100).${persistNote}`
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to analyze screenshot.');
+      setProgress(0);
+      setScanStage('');
+    } finally {
+      setScanning(false);
+    }
+  }
+
+  async function handleReportToOfficer() {
+    if (!scanResult?.investigationId || !scanResult?.persistence?.persisted) return;
+    setReportingOfficer(true);
+    setError('');
+    try {
+      await reportCaseToOfficer(
+        scanResult.investigationId,
+        `Reported from Email Scanner (${scanResult.threatScore?.riskCategory || 'LOW'} ${scanResult.threatScore?.riskScore ?? 0}/100).`
+      );
+      setReportedNotice(`Reported ${scanResult.investigationId} to the Cyber Officer Queue.`);
+    } catch (err) {
+      setError(err.message || 'Failed to report case to Cyber Officer.');
+    } finally {
+      setReportingOfficer(false);
+    }
   }
 
   return (
@@ -271,9 +408,31 @@ export default function EmailScannerPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {scanResult?.persistence?.persisted ? (
-              <Badge tone="success">
-                Supabase Saved ({scanResult.persistence.atomicMode || 'persisted'})
-              </Badge>
+              <>
+                <Badge tone="success">
+                  Supabase Saved ({scanResult.persistence.investigationStatus || (isOfficer ? 'In Review' : 'Open')})
+                </Badge>
+                {isOfficer ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => navigate('/officer')}
+                  >
+                    Open Officer Queue
+                  </Button>
+                ) : reportedNotice ? (
+                  <Badge tone="purple">{reportedNotice}</Badge>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={reportingOfficer}
+                    onClick={handleReportToOfficer}
+                  >
+                    {reportingOfficer ? 'Reporting...' : 'Report to Cyber Officer'}
+                  </Button>
+                )}
+              </>
             ) : !scanResult?.isDemo ? (
               <Button size="sm" variant="secondary" onClick={() => navigate('/history')}>
                 Sign In to Save
@@ -327,83 +486,255 @@ export default function EmailScannerPage() {
         </div>
       </Card>
 
-      {/* Upload & Controls Card */}
+      {/* Multi-Mode Input Card: .eml File | Paste Email Text | Screenshot */}
       <Card
-        title="Upload .eml File"
-        subtitle="Maximum file size: 5 MB • Content validated on both frontend and backend"
-      >
-        <div
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onClick={() => !scanning && fileInputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && !scanning) {
-              fileInputRef.current?.click();
-            }
-          }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-all ${
-            isDragging
-              ? 'border-purple-400 bg-purple-950/30'
-              : 'border-sentinel-border bg-sentinel-bg/60 hover:border-blue-500/60 hover:bg-sentinel-bg'
-          }`}
-        >
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/20 to-purple-600/20 text-blue-400 ring-1 ring-purple-500/30">
-            <FileUp className="h-6 w-6" />
-          </div>
-          <p className="text-sm font-semibold text-slate-100">
-            Drag and drop your <span className="text-purple-300">.eml</span>{' '}
-            file here
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            or click to browse from your computer (max 5 MB)
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".eml,message/rfc822"
-            onChange={handleFileInputChange}
-            className="hidden"
-          />
-        </div>
-
-        {/* Selected File Bar */}
-        {selectedFile && (
-          <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-sentinel-border bg-sentinel-bg/80 p-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-400">
-                <FileCheck2 className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-white">
-                  {selectedFile.name}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {formatBytes(selectedFile.size)} • Ready to scan
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
+        title="Analyze Suspicious Email"
+        subtitle="Choose how you received the email: upload an .eml file, paste email text/headers, or upload a screenshot."
+        action={
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'eml', label: '.eml File', icon: FileUp },
+              { id: 'text', label: 'Paste Text / Headers', icon: ClipboardPaste },
+              { id: 'screenshot', label: 'Screenshot (AI Vision)', icon: ImageIcon },
+            ].map(({ id, label, icon: Icon }) => (
               <Button
-                variant="secondary"
+                key={id}
                 size="sm"
-                onClick={handleRemoveFile}
+                variant={inputMode === id ? 'primary' : 'secondary'}
                 disabled={scanning}
+                onClick={() => {
+                  setInputMode(id);
+                  setError('');
+                }}
               >
-                <Trash2 className="h-4 w-4 text-red-400" />
-                Remove File
+                <Icon className="h-3.5 w-3.5" />
+                {label}
               </Button>
-              <Button
-                onClick={handleScanEmail}
-                disabled={scanning}
-              >
+            ))}
+          </div>
+        }
+      >
+        {inputMode === 'eml' && (
+          <>
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => !scanning && fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !scanning) {
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-all ${
+                isDragging
+                  ? 'border-purple-400 bg-purple-950/30'
+                  : 'border-sentinel-border bg-sentinel-bg/60 hover:border-blue-500/60 hover:bg-sentinel-bg'
+              }`}
+            >
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/20 to-purple-600/20 text-blue-400 ring-1 ring-purple-500/30">
+                <FileUp className="h-6 w-6" />
+              </div>
+              <p className="text-sm font-semibold text-slate-100">
+                Drag and drop your <span className="text-purple-300">.eml</span>{' '}
+                file here
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                or click to browse from your computer (max 5 MB • full header forensics)
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".eml,message/rfc822"
+                onChange={handleFileInputChange}
+                className="hidden"
+              />
+            </div>
+
+            {selectedFile && (
+              <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-sentinel-border bg-sentinel-bg/80 p-4 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-400">
+                    <FileCheck2 className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      {formatBytes(selectedFile.size)} • Ready to scan
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleRemoveFile}
+                    disabled={scanning}
+                  >
+                    <Trash2 className="h-4 w-4 text-red-400" />
+                    Remove File
+                  </Button>
+                  <Button onClick={handleScanEmail} disabled={scanning}>
+                    <ScanSearch className="h-4 w-4" />
+                    {scanning ? 'Scanning...' : 'Scan Email'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {inputMode === 'text' && (
+          <form onSubmit={handleScanPastedText} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                value={pastedSender}
+                onChange={(e) => setPastedSender(e.target.value)}
+                placeholder="Sender / From (optional)"
+                className="rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={pastedSubject}
+                onChange={(e) => setPastedSubject(e.target.value)}
+                placeholder="Subject (optional)"
+                className="rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={pastedReplyTo}
+                onChange={(e) => setPastedReplyTo(e.target.value)}
+                placeholder="Reply-To (optional)"
+                className="rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+              />
+            </div>
+
+            <textarea
+              rows={8}
+              value={pastedText}
+              onChange={(e) => setPastedText(e.target.value)}
+              placeholder="Paste full raw email headers + body (From:, Subject:, Received:, ...) OR paste just the suspicious email message text here..."
+              className="w-full rounded-xl border border-sentinel-border bg-sentinel-bg p-3.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-400">
+                Full pasted headers unlock SPF/DKIM/DMARC &amp; relay checks. Plain text without
+                headers checks URLs, URLhaus, impersonation &amp; AI (missing headers marked UNKNOWN).
+              </p>
+              <Button type="submit" disabled={scanning}>
                 <ScanSearch className="h-4 w-4" />
-                {scanning ? 'Scanning...' : 'Scan Email'}
+                {scanning ? 'Analyzing...' : 'Analyze Pasted Email'}
               </Button>
             </div>
+          </form>
+        )}
+
+        {inputMode === 'screenshot' && (
+          <div className="space-y-4">
+            <div
+              onClick={() => !scanning && screenshotInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragging(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) handleSelectScreenshot(f);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !scanning) {
+                  screenshotInputRef.current?.click();
+                }
+              }}
+              className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-all ${
+                isDragging
+                  ? 'border-purple-400 bg-purple-950/30'
+                  : 'border-sentinel-border bg-sentinel-bg/60 hover:border-blue-500/60 hover:bg-sentinel-bg'
+              }`}
+            >
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600/20 to-purple-600/20 text-purple-300 ring-1 ring-purple-500/30">
+                <ImageIcon className="h-6 w-6" />
+              </div>
+              <p className="text-sm font-semibold text-slate-100">
+                Upload or drop an email <span className="text-purple-300">screenshot</span>
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                PNG, JPG, JPEG, or WEBP (max 5 MB) • Analyzed via Gemini Vision • Never permanently stored
+              </p>
+              <input
+                ref={screenshotInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleSelectScreenshot(f);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+            </div>
+
+            {screenshotFile && (
+              <div className="flex flex-col justify-between gap-4 rounded-xl border border-sentinel-border bg-sentinel-bg/80 p-4 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 items-center gap-3">
+                  {screenshotPreview && (
+                    <img
+                      src={screenshotPreview}
+                      alt="Uploaded email screenshot preview"
+                      className="h-14 w-14 shrink-0 rounded-lg border border-sentinel-border object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">
+                      {screenshotFile.name}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      {formatBytes(screenshotFile.size)} • Ready for Gemini Vision scan
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={scanning}
+                    onClick={() => {
+                      if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+                      setScreenshotFile(null);
+                      setScreenshotPreview('');
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4 text-red-400" />
+                    Remove
+                  </Button>
+                  <Button onClick={handleScanScreenshot} disabled={scanning}>
+                    <ScanSearch className="h-4 w-4" />
+                    {scanning ? 'Analyzing...' : 'Scan Screenshot'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <p className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200/90">
+              Forensic note: Screenshots do not contain cryptographic SPF/DKIM/DMARC headers or SMTP
+              relay IPs. Use an original <code className="text-amber-100">.eml</code> file when you
+              need complete header verification.
+            </p>
           </div>
         )}
 

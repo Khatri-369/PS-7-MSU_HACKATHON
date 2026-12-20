@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Fingerprint, Globe, Link2, ScanSearch, Server, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Fingerprint,
+  Globe,
+  Link2,
+  ScanSearch,
+  Server,
+  ShieldAlert,
+} from 'lucide-react';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
 import Card from '../components/common/Card.jsx';
@@ -10,12 +19,17 @@ import PageHeader from '../components/common/PageHeader.jsx';
 import {
   fetchInvestigationDetail,
   fetchInvestigationHistory,
+  reportCaseToOfficer,
 } from '../services/emailApi.js';
 import {
   hasAuthToken,
   normalizeDbInvestigation,
 } from '../utils/investigationData.js';
 import { getSavedScans } from '../utils/scanSession.js';
+import {
+  getInvestigationStatusTone,
+  getStoredRole,
+} from '../utils/statusStyles.js';
 
 function getAuthTone(status) {
   if (status === 'PASS') return 'success';
@@ -179,6 +193,196 @@ export default function ThreatAnalysisPage() {
   const urlResults = activeRecord.urlIntelligence?.results || [];
   const scoreData = activeRecord.threatScore || {};
   const publicIps = relayChain.filter((h) => h?.ip && h.ipClassification?.eligibleForGeolocation);
+  const userRole = getStoredRole();
+  const isOfficerView = userRole === 'analyst' || userRole === 'authority';
+  const riskCategory = String(scoreData.riskCategory || 'LOW').toUpperCase();
+
+  // Simplified plain-language view for regular users (Reporters)
+  if (!isOfficerView) {
+    const isDanger = riskCategory === 'CRITICAL' || riskCategory === 'HIGH';
+    const isSuspicious = riskCategory === 'MEDIUM';
+    const verdictTitle = isDanger
+      ? 'Danger: Likely Phishing / Fraud Email'
+      : isSuspicious
+        ? 'Be Careful: Suspicious Email'
+        : 'Looks Safe (Low Risk)';
+    const verdictAdvice = isDanger
+      ? [
+          'Do NOT click any links or download attachments in this email.',
+          'Do NOT reply or share your password, OTP, or bank details.',
+          'Report this email to the Cyber Officer so they can warn and protect others.',
+        ]
+      : isSuspicious
+        ? [
+            'Verify the sender using an official phone number or website before taking action.',
+            'Be cautious with urgent payment, password, or account verification requests.',
+            'If unsure, report this email to the Cyber Officer for review.',
+          ]
+        : [
+            'No major phishing warning signs were detected.',
+            'Still double-check unexpected links or money requests.',
+          ];
+
+    const senderMismatch =
+      activeRecord.sender &&
+      activeRecord.replyTo &&
+      activeRecord.sender.toLowerCase() !== activeRecord.replyTo.toLowerCase();
+
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Email Safety Check"
+          subtitle="Simple plain-language summary of your scanned email."
+          badgeText={`Status: ${activeRecord.investigationStatus || 'Open'}`}
+          actions={
+            <Button
+              variant="secondary"
+              onClick={() => navigate(`/reports?case=${encodeURIComponent(activeRecord.investigationId)}`)}
+            >
+              View Full Report
+            </Button>
+          }
+        />
+
+        {selectorItems.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {selectorItems.map((item) => (
+              <Button
+                key={item.id}
+                size="sm"
+                variant={item.id === activeRecord.investigationId ? 'primary' : 'secondary'}
+                onClick={() => setSearchParams({ id: item.id })}
+              >
+                {item.id}
+              </Button>
+            ))}
+          </div>
+        )}
+
+        <div
+          className={`rounded-2xl border p-6 ${
+            isDanger
+              ? 'border-red-500/40 bg-red-950/25'
+              : isSuspicious
+                ? 'border-amber-500/40 bg-amber-950/25'
+                : 'border-emerald-500/40 bg-emerald-950/25'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              {isDanger ? (
+                <ShieldAlert className="mt-0.5 h-7 w-7 shrink-0 text-red-400" />
+              ) : isSuspicious ? (
+                <AlertTriangle className="mt-0.5 h-7 w-7 shrink-0 text-amber-400" />
+              ) : (
+                <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-emerald-400" />
+              )}
+              <div>
+                <h2 className="text-lg font-bold text-white">{verdictTitle}</h2>
+                <p className="mt-1 text-xs text-slate-300">
+                  Subject: <span className="font-medium text-white">{activeRecord.subject || '(No Subject)'}</span>
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge tone={getRiskTone(riskCategory)}>Risk {scoreData.riskScore ?? 0}/100</Badge>
+              <Badge tone={getInvestigationStatusTone(activeRecord.investigationStatus || 'Open')}>
+                {activeRecord.investigationStatus || 'Open'}
+              </Badge>
+            </div>
+          </div>
+
+          <ul className="mt-4 space-y-1.5 text-xs text-slate-200">
+            {verdictAdvice.map((tip) => (
+              <li key={tip}>• {tip}</li>
+            ))}
+          </ul>
+
+          {activeRecord.source === 'supabase' && !activeRecord.reportedToOfficer && (
+            <div className="mt-5">
+              <Button
+                size="sm"
+                onClick={async () => {
+                  try {
+                    await reportCaseToOfficer(activeRecord.investigationId, 'Reported from Email Safety Check.');
+                    loadData();
+                  } catch (err) {
+                    setError(err.message || 'Could not report case.');
+                  }
+                }}
+              >
+                Report to Cyber Officer
+              </Button>
+            </div>
+          )}
+          {activeRecord.reportedToOfficer && (
+            <p className="mt-4 text-xs font-medium text-emerald-300">
+              Reported to Cyber Officer — they will review and update this case status.
+            </p>
+          )}
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card title="Why This Email Was Flagged" subtitle="Easy-to-read summary">
+            <div className="space-y-2.5 text-xs text-slate-200">
+              {senderMismatch && (
+                <p className="rounded-lg border border-red-500/30 bg-red-950/20 p-3 text-red-200">
+                  Replies go to a different email address ({activeRecord.replyTo}) than the sender ({activeRecord.sender}).
+                </p>
+              )}
+              {findings.length > 0 ? (
+                <ul className="space-y-2">
+                  {findings.map((f, idx) => (
+                    <li
+                      key={`${f.id}-${idx}`}
+                      className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3"
+                    >
+                      {f.explanation || f.title}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-slate-400">No suspicious warning signs were detected in this email.</p>
+              )}
+            </div>
+          </Card>
+
+          <Card title="Links Found in Email" subtitle="Do not click risky links">
+            {urlResults.length > 0 ? (
+              <ul className="space-y-2 text-xs">
+                {urlResults.map((u) => {
+                  const risky = u.riskLevel === 'critical' || u.riskLevel === 'high';
+                  const warn = u.riskLevel === 'medium';
+                  return (
+                    <li
+                      key={u.url}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3"
+                    >
+                      <span className="break-all font-mono text-[11px] text-slate-200">
+                        {u.domain || u.url}
+                      </span>
+                      <Badge tone={risky ? 'danger' : warn ? 'warning' : 'success'}>
+                        {risky ? 'Risky Link' : warn ? 'Be Careful' : 'Looks Safe'}
+                      </Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400">No web links were found in this email.</p>
+            )}
+          </Card>
+        </div>
+
+        <Card title="AI Summary" subtitle="Simple explanation generated by MailSentinel AI">
+          <p className="text-xs leading-relaxed text-slate-200">
+            {activeRecord.aiAnalysis?.result?.summary ||
+              'AI summary is not available for this email.'}
+          </p>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

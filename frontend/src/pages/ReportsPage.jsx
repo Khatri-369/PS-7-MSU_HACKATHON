@@ -15,9 +15,18 @@ import ErrorAlert from '../components/common/ErrorAlert.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import PageHeader from '../components/common/PageHeader.jsx';
 import {
+  escalateCaseToAuthority,
+  fetchAuditLog,
+  fetchAuthorityCaseDetail,
   fetchInvestigationDetail,
+  fetchOfficerCaseDetail,
+  reportCaseToOfficer,
   saveInvestigationNote,
 } from '../services/emailApi.js';
+import {
+  getInvestigationStatusTone,
+  getStoredRole,
+} from '../utils/statusStyles.js';
 import {
   deriveRecommendedActions,
   exportForensicPdf,
@@ -65,22 +74,33 @@ export default function ReportsPage() {
   );
 
   const requestedId = searchParams.get('case');
+  const requestedScope = searchParams.get('scope') || '';
+  const userRole = getStoredRole();
+  const isOfficer = userRole === 'analyst' || userRole === 'authority';
+
   const localMatch = useMemo(() => {
     if (allScans.length === 0) return null;
+    if (requestedScope) return null;
     if (requestedId) {
       return allScans.find((s) => s.investigationId === requestedId) || null;
     }
     return allScans[0];
-  }, [allScans, requestedId]);
+  }, [allScans, requestedId, requestedScope]);
 
   const [dbScan, setDbScan] = useState(null);
   const [loadingDb, setLoadingDb] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [workflowNotice, setWorkflowNotice] = useState('');
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+
+  const targetId = requestedId || localMatch?.investigationId || '';
 
   useEffect(() => {
     let cancelled = false;
-    async function fetchIfNeeded() {
-      if (!requestedId || localMatch || !hasAuthToken()) {
+    async function fetchLatestFromDb() {
+      // Skip DB fetch for explicit demo samples or unauthenticated sessions.
+      if (!targetId || localMatch?.isDemo || !hasAuthToken()) {
         setDbScan(null);
         setLoadingDb(false);
         return;
@@ -88,26 +108,41 @@ export default function ReportsPage() {
       setLoadingDb(true);
       setLoadError('');
       try {
-        const detail = await fetchInvestigationDetail(requestedId);
+        const detail =
+          requestedScope === 'authority'
+            ? await fetchAuthorityCaseDetail(targetId)
+            : requestedScope === 'officer'
+              ? await fetchOfficerCaseDetail(targetId)
+              : await fetchInvestigationDetail(targetId);
         if (!cancelled) {
           setDbScan(normalizeDbInvestigation(detail));
+          if (Array.isArray(detail.auditLogs)) {
+            setAuditLogs(detail.auditLogs);
+          } else {
+            fetchAuditLog(targetId)
+              .then((r) => !cancelled && setAuditLogs(r.items || []))
+              .catch(() => {});
+          }
         }
       } catch (err) {
         if (!cancelled) {
-          setLoadError(err.message || `Investigation ${requestedId} not found.`);
+          if (!localMatch) {
+            setLoadError(err.message || `Investigation ${targetId} not found.`);
+          }
           setDbScan(null);
         }
       } finally {
         if (!cancelled) setLoadingDb(false);
       }
     }
-    fetchIfNeeded();
+    fetchLatestFromDb();
     return () => {
       cancelled = true;
     };
-  }, [requestedId, localMatch]);
+  }, [targetId, requestedScope, localMatch]);
 
-  const activeScan = localMatch || dbScan;
+  // Prefer live Supabase record over stale sessionStorage snapshot.
+  const activeScan = dbScan || localMatch;
 
   const [status, setStatus] = useState('Open');
   const [analystNotes, setAnalystNotes] = useState('');
@@ -291,7 +326,7 @@ export default function ReportsPage() {
             {activeScan.isDemo && (
               <Badge tone="purple">DEMO SAMPLE DATA</Badge>
             )}
-            <Badge tone="info">Status: {status}</Badge>
+            <Badge tone={getInvestigationStatusTone(status)}>Status: {status}</Badge>
             <Badge tone={getRiskTone(scoreData.riskCategory)}>
               {scoreData.riskCategory || 'LOW'} ({scoreData.riskScore ?? 0}/100)
             </Badge>
@@ -595,66 +630,210 @@ export default function ReportsPage() {
         </Card>
       </div>
 
-      {/* 8. Analyst Notes & Investigation Status */}
+      {/* 8. Case Status & Notes (Read-only for Reporters; Editable for Cyber Officers & Authority) */}
       <Card
         className="print-surface"
-        title="8. Analyst Notes & Investigation Status"
-        subtitle="Included in PDF export and printed report"
+        title={isOfficer ? '8. Analyst Notes & Investigation Status' : '8. Investigation Status & Cyber Officer Review'}
+        subtitle={
+          isOfficer
+            ? 'Included in PDF export and printed report'
+            : 'Status and review notes are updated by the Cyber Officer / Authority Department'
+        }
       >
         <div className="space-y-4 text-xs">
-          <div>
-            <label className="mb-1.5 block font-medium text-slate-300">
-              Investigation Status
-            </label>
-            <select
-              value={status}
-              onChange={(e) => {
-                const next = e.target.value;
-                setStatus(next);
-                handleSaveNotesAndStatus(next, analystNotes);
-              }}
-              className="w-full max-w-xs rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-sm text-slate-100 focus:border-purple-500 focus:outline-none"
-            >
-              {INVESTIGATION_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!isOfficer ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-slate-400">Current Status:</span>
+                <Badge tone={getInvestigationStatusTone(status)}>{status}</Badge>
+                {activeScan.reportedToOfficer && (
+                  <Badge tone="purple">Reported to Cyber Officer</Badge>
+                )}
+              </div>
 
-          <div>
-            <label className="mb-1.5 block font-medium text-slate-300">
-              Analyst Notes
-            </label>
-            <textarea
-              rows={4}
-              value={analystNotes}
-              onChange={(e) => setAnalystNotes(e.target.value)}
-              placeholder="Document containment actions, escalation tickets, or forensic observations..."
-              className="w-full rounded-lg border border-sentinel-border bg-sentinel-bg p-3 text-sm text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
-            />
-          </div>
+              {analystNotes?.trim() && (
+                <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3 text-slate-200">
+                  <p className="mb-1 text-[11px] font-semibold text-blue-300">
+                    Cyber Officer Review Note
+                  </p>
+                  <p>{analystNotes}</p>
+                </div>
+              )}
 
-          <div className="no-print flex items-center justify-end gap-3">
-            {notesSaveError && (
-              <span className="text-xs text-red-400">{notesSaveError}</span>
-            )}
-            {notesSavedNotice && (
-              <span className="inline-flex items-center gap-1 text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" />
-                {activeScan.source === 'supabase' ? 'Saved to Supabase' : 'Saved to session'}
-              </span>
-            )}
-            <Button
-              variant="secondary"
-              onClick={() => handleSaveNotesAndStatus(status, analystNotes)}
-            >
-              Save Analyst Notes
-            </Button>
-          </div>
+              {activeScan.departmentDecision && (
+                <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 p-3 text-slate-200">
+                  <p className="text-[11px] font-semibold text-purple-300">
+                    Authority Decision: {activeScan.departmentDecision}
+                  </p>
+                  {activeScan.departmentDecisionNote && (
+                    <p className="mt-1">{activeScan.departmentDecisionNote}</p>
+                  )}
+                </div>
+              )}
+
+              {activeScan.source === 'supabase' && !activeScan.reportedToOfficer && (
+                <div className="no-print space-y-2">
+                  <p className="text-slate-300">
+                    Want a Cyber Officer to investigate this email? Submit it below.
+                  </p>
+                  <Button
+                    size="sm"
+                    disabled={workflowBusy}
+                    onClick={async () => {
+                      setWorkflowBusy(true);
+                      setWorkflowNotice('');
+                      setNotesSaveError('');
+                      try {
+                        await reportCaseToOfficer(
+                          activeScan.investigationId,
+                          'Submitted by user from Forensic Report.'
+                        );
+                        setWorkflowNotice('Reported to Cyber Officer Queue.');
+                        setStatus((prev) => (prev === 'Open' ? 'In Review' : prev));
+                        const a = await fetchAuditLog(activeScan.investigationId);
+                        setAuditLogs(a.items || []);
+                      } catch (err) {
+                        setNotesSaveError(err.message || 'Failed to report case.');
+                      } finally {
+                        setWorkflowBusy(false);
+                      }
+                    }}
+                  >
+                    {workflowBusy ? 'Reporting...' : 'Report to Cyber Officer'}
+                  </Button>
+                </div>
+              )}
+              {workflowNotice && (
+                <p className="text-xs text-emerald-400">{workflowNotice}</p>
+              )}
+              {notesSaveError && (
+                <p className="text-xs text-red-400">{notesSaveError}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-300">
+                  Investigation Status
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setStatus(next);
+                    handleSaveNotesAndStatus(next, analystNotes);
+                  }}
+                  className="w-full max-w-xs rounded-lg border border-sentinel-border bg-sentinel-bg px-3 py-2 text-sm text-slate-100 focus:border-purple-500 focus:outline-none"
+                >
+                  {INVESTIGATION_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-300">
+                  Analyst Notes
+                </label>
+                <textarea
+                  rows={4}
+                  value={analystNotes}
+                  onChange={(e) => setAnalystNotes(e.target.value)}
+                  placeholder="Document containment actions, escalation tickets, or forensic observations..."
+                  className="w-full rounded-lg border border-sentinel-border bg-sentinel-bg p-3 text-sm text-slate-100 placeholder-slate-500 focus:border-purple-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeScan.source === 'supabase' && !activeScan.escalatedToAuthority && (
+                    <Button
+                      size="sm"
+                      disabled={workflowBusy}
+                      onClick={async () => {
+                        setWorkflowBusy(true);
+                        setWorkflowNotice('');
+                        setNotesSaveError('');
+                        try {
+                          await escalateCaseToAuthority(
+                            activeScan.investigationId,
+                            analystNotes.trim() || 'Escalated from Forensic Report for Authority review.'
+                          );
+                          setStatus('Escalated');
+                          setWorkflowNotice('Escalated to Authority / Department Panel.');
+                          const a = await fetchAuditLog(activeScan.investigationId);
+                          setAuditLogs(a.items || []);
+                        } catch (err) {
+                          setNotesSaveError(err.message || 'Failed to escalate case.');
+                        } finally {
+                          setWorkflowBusy(false);
+                        }
+                      }}
+                    >
+                      Escalate to Authority
+                    </Button>
+                  )}
+                  {workflowNotice && (
+                    <span className="text-xs text-emerald-400">{workflowNotice}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  {notesSaveError && (
+                    <span className="text-xs text-red-400">{notesSaveError}</span>
+                  )}
+                  {notesSavedNotice && (
+                    <span className="inline-flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="h-4 w-4" />
+                      {activeScan.source === 'supabase' ? 'Saved to Supabase' : 'Saved to session'}
+                    </span>
+                  )}
+                  <Button
+                    variant="secondary"
+                    onClick={() => handleSaveNotesAndStatus(status, analystNotes)}
+                  >
+                    Save Analyst Notes
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </Card>
+
+      {auditLogs.length > 0 && (
+        <Card
+          className="print-surface"
+          title="9. Chain-of-Action Audit Trail"
+          subtitle="Immutable log of user reports, escalations, and Authority decisions"
+        >
+          <ol className="space-y-2 text-xs">
+            {auditLogs.map((log) => (
+              <li
+                key={log.id}
+                className="rounded-lg border border-sentinel-border bg-sentinel-bg/60 p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-100">{log.action}</span>
+                  <div className="flex items-center gap-2">
+                    <Badge tone="info">{log.actor_role}</Badge>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(log.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+                {log.new_status && (
+                  <p className="mt-1 text-[11px] text-purple-300">
+                    {log.previous_status || '—'} → {log.new_status}
+                  </p>
+                )}
+                {log.note && <p className="mt-1 text-slate-300">{log.note}</p>}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
     </div>
   );
 }
