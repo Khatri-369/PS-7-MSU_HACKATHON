@@ -31,6 +31,15 @@ const env = Object.freeze({
     enabled: process.env.URL_INTEL_ENABLED !== 'false',
     timeoutMs: Number(process.env.URL_INTEL_TIMEOUT_MS) || 4000,
   },
+  ipIntel: {
+    enabled: process.env.IP_INTEL_ENABLED !== 'false',
+    providerUrl: process.env.IP_INTEL_PROVIDER_URL || '',
+    timeoutMs: Number(process.env.IP_INTEL_TIMEOUT_MS) || 4000,
+  },
+  domainIntel: {
+    enabled: process.env.DOMAIN_INTEL_ENABLED !== 'false',
+    timeoutMs: Number(process.env.DOMAIN_INTEL_TIMEOUT_MS) || 3500,
+  },
   security: {
     trustedMtaDomains: parseCsvList(process.env.TRUSTED_MTA_DOMAINS || ''),
     scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_MS) || 25000,
