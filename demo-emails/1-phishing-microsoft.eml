@@ -1,0 +1,23 @@
+Received: from mail.auth-relay-demo.example (198.51.100.42) by mx.college.example; Sun, 20 Dec 2026 10:15:00 +0530
+Authentication-Results: mx.college.example; spf=fail; dkim=none; dmarc=fail
+From: "Microsoft Security Team" <alert@micr0soft-security-check.xyz>
+Reply-To: verify-drop@external-mail-demo.net
+To: deep@mailsentinel.demo
+Subject: URGENT: Your Microsoft 365 Password Expires in 2 Hours
+Date: Sun, 20 Dec 2026 10:14:00 +0530
+Message-ID: <phish-demo-001@unrelated-host.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+DEMO SAMPLE EMAIL - SYNTHETIC PHISHING TEST CASE
+
+Dear User,
+
+Your Microsoft 365 account password will expire within 2 hours.
+Failure to verify immediately will result in permanent suspension of your mailbox.
+
+Please verify your credentials now:
+https://auth.micr0soft-security-check.xyz/login
+
+Regards,
+IT Security Desk

@@ -1,0 +1,22 @@
+Received: from mail.github.com (192.30.252.1) by mx.college.example; Sun, 20 Dec 2026 12:00:00 +0530
+Authentication-Results: mx.college.example; spf=pass; dkim=pass; dmarc=pass
+From: "Campus Library" <notifications@github.com>
+To: deep@mailsentinel.demo
+Subject: Weekly Documentation & Release Notes Update
+Date: Sun, 20 Dec 2026 12:00:00 +0530
+Message-ID: <legit-demo-003@github.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+DEMO SAMPLE EMAIL - SYNTHETIC LEGITIMATE TEST CASE
+
+Hi Deep,
+
+Here is the weekly summary of documentation updates for your team.
+You can browse the public documentation here:
+https://docs.github.com/en
+
+No action is required.
+
+Best regards,
+Documentation Team

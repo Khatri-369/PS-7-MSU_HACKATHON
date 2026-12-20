@@ -1,0 +1,24 @@
+Received: from smtp.partner-billing-demo.example (203.0.113.19) by mx.college.example; Sun, 20 Dec 2026 11:05:00 +0530
+Authentication-Results: mx.college.example; spf=softfail; dkim=none; dmarc=none
+From: "Accounts & Finance" <billing@vendor-payments-demo.work>
+Reply-To: quick-settlement@personal-drop.example
+To: deep@mailsentinel.demo
+Subject: Invoice #99421 - Urgent Updated Bank Details for Today's Transfer
+Date: Sun, 20 Dec 2026 11:04:00 +0530
+Message-ID: <bec-demo-002@vendor-mailer.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+DEMO SAMPLE EMAIL - SYNTHETIC BEC PAYMENT FRAUD TEST CASE
+
+Hello,
+
+We have changed our corporate bank account for December settlements.
+Please process the pending payment of Invoice #99421 urgently before 4:00 PM today
+and reply ONLY to quick-settlement@personal-drop.example with the transfer receipt.
+
+Do not call the old office line while the finance head is traveling.
+Link: http://vendor-payments-demo.work/invoice-99421
+
+Thanks,
+Accounts Team
