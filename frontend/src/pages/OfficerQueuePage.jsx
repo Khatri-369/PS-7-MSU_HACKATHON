@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Fingerprint,
   RefreshCw,
   Search,
   Shield,
+  ShieldCheck,
 } from 'lucide-react';
 import Badge from '../components/common/Badge.jsx';
 import Button from '../components/common/Button.jsx';
@@ -17,6 +19,7 @@ import StatCard from '../components/common/StatCard.jsx';
 import {
   escalateCaseToAuthority,
   fetchOfficerQueue,
+  verifyOfficerCaseHash,
 } from '../services/emailApi.js';
 import { getInvestigationStatusTone } from '../utils/statusStyles.js';
 
@@ -56,6 +59,21 @@ export default function OfficerQueuePage() {
   const [escalatingId, setEscalatingId] = useState('');
   const [escalationReason, setEscalationReason] = useState('');
   const [escalateBusy, setEscalateBusy] = useState(false);
+  const [hashVerifyResult, setHashVerifyResult] = useState(null);
+  const [verifyingId, setVerifyingId] = useState('');
+
+  async function handleVerifyHash(investigationId) {
+    setVerifyingId(investigationId);
+    setError('');
+    try {
+      const res = await verifyOfficerCaseHash(investigationId);
+      setHashVerifyResult(res);
+    } catch (err) {
+      setError(err.message || 'Failed to verify portal SHA-256 hash.');
+    } finally {
+      setVerifyingId('');
+    }
+  }
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -83,8 +101,12 @@ export default function OfficerQueuePage() {
     setError('');
     setNotice('');
     try {
-      await escalateCaseToAuthority(escalatingId, escalationReason.trim());
-      setNotice(`Case ${escalatingId} escalated to Authority / Department Panel.`);
+      const res = await escalateCaseToAuthority(escalatingId, escalationReason.trim());
+      setNotice(
+        res?.escalationSha256
+          ? `Case ${escalatingId} escalated to Authority Panel. Portal SHA-256: ${res.escalationSha256}`
+          : `Case ${escalatingId} escalated to Authority / Department Panel.`
+      );
       setEscalatingId('');
       setEscalationReason('');
       loadQueue();
@@ -113,9 +135,34 @@ export default function OfficerQueuePage() {
         <ErrorAlert title="Officer Queue" message={error} onDismiss={() => setError('')} />
       )}
       {notice && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200">
+        <div className="break-all rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 font-mono text-xs text-emerald-200">
           {notice}
         </div>
+      )}
+
+      {hashVerifyResult && (
+        <Card
+          title={`Portal SHA-256 Verification — ${hashVerifyResult.investigationId}`}
+          action={
+            <Badge tone={hashVerifyResult.verified ? 'success' : 'danger'}>
+              {hashVerifyResult.verified
+                ? 'Verified (Unaltered)'
+                : hashVerifyResult.hasSeal
+                ? 'Mismatch / Altered'
+                : 'No Seal'}
+            </Badge>
+          }
+        >
+          <div className="space-y-1.5 text-xs">
+            <p className="text-slate-700">{hashVerifyResult.integrityNote}</p>
+            <p className="break-all font-mono text-[11px] text-blue-700">
+              Expected Seal: {hashVerifyResult.expectedSha256 || 'None'}
+            </p>
+            <p className="break-all font-mono text-[11px] text-purple-700">
+              Computed Hash: {hashVerifyResult.computedSha256}
+            </p>
+          </div>
+        </Card>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -238,6 +285,15 @@ export default function OfficerQueuePage() {
                     </td>
                     <td className="py-3 text-right">
                       <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={verifyingId === row.investigation_id}
+                          onClick={() => handleVerifyHash(row.investigation_id)}
+                        >
+                          <Fingerprint className="h-3.5 w-3.5 text-purple-400" />
+                          {verifyingId === row.investigation_id ? 'Verifying...' : 'Verify Hash'}
+                        </Button>
                         <Button
                           size="sm"
                           variant="secondary"

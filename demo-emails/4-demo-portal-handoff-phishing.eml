@@ -1,0 +1,32 @@
+Received: from mail-relay-09.paypa1-security-alert.xyz (185.220.101.47) by mx.enterprise-org.local with ESMTP id ms-demo-771; Mon, 21 Dec 2026 16:45:00 +0000
+Received: from localhost (127.0.0.1) by mail-relay-09.paypa1-security-alert.xyz with ESMTP id hop-01; Mon, 21 Dec 2026 16:44:50 +0000
+Authentication-Results: mx.enterprise-org.local; spf=fail smtp.mailfrom=bounce@mailer-99.xyz; dkim=none; dmarc=fail
+Return-Path: <bounce@mailer-99.xyz>
+From: "PayPal Billing Security" <security-notice@paypa1-security-alert.xyz>
+Reply-To: "Urgent Verification Desk" <verify@external-settlement-drop.net>
+To: "Finance Operations" <finance@enterprise-org.local>
+Subject: URGENT: Unauthorized Wire Hold - Verify Account Within 2 Hours
+Date: Mon, 21 Dec 2026 16:44:45 +0000
+Message-ID: <demo-handoff-771@relay-unknown.net>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="MS_DEMO_BOUNDARY_771"
+
+--MS_DEMO_BOUNDARY_771
+Content-Type: text/plain; charset="utf-8"
+
+Attention Finance Team,
+
+An unauthorized wire transfer of $18,450 has been flagged on your corporate account.
+To prevent immediate suspension, verify your credentials and review the attached remittance notice:
+
+https://login.paypa1-security-alert.xyz/verify?session=99812
+
+Regards,
+PayPal Billing Security
+
+--MS_DEMO_BOUNDARY_771
+Content-Type: application/pdf; name="invoice-remittance.pdf"
+Content-Disposition: attachment; filename="invoice-remittance.pdf"
+
+%PDF-1.4 demo placeholder attachment
+--MS_DEMO_BOUNDARY_771--

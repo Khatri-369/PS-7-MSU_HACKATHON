@@ -7,6 +7,7 @@ import {
   listOfficerQueue,
   recordAuthorityDecision,
   reportCaseToOfficer,
+  verifyPortalTransferHash,
 } from '../services/workflowService.js';
 
 export async function reportToOfficerEndpoint(req, res, next) {
@@ -90,6 +91,30 @@ export async function recordAuthorityDecisionEndpoint(req, res, next) {
     const result = await recordAuthorityDecision(req.user, req.params.investigationId, {
       decision: req.body?.decision,
       decisionNote: req.body?.decisionNote,
+    });
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function verifyOfficerCaseHashEndpoint(req, res, next) {
+  try {
+    const result = await verifyPortalTransferHash(req.user, req.params.investigationId, {
+      expectedSha256: req.body?.expectedSha256,
+      scope: 'officer',
+    });
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function verifyAuthorityCaseHashEndpoint(req, res, next) {
+  try {
+    const result = await verifyPortalTransferHash(req.user, req.params.investigationId, {
+      expectedSha256: req.body?.expectedSha256,
+      scope: 'authority',
     });
     res.status(200).json({ success: true, data: result });
   } catch (error) {

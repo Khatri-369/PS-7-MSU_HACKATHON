@@ -18,6 +18,7 @@ import {
   fetchAuthorityCaseDetail,
   fetchAuthorityEscalations,
   recordAuthorityDecision,
+  verifyAuthorityCaseHash,
 } from '../services/emailApi.js';
 import { getInvestigationStatusTone } from '../utils/statusStyles.js';
 
@@ -43,6 +44,9 @@ export default function AuthorityPanelPage() {
   const [decision, setDecision] = useState('Confirmed Threat - Action Taken');
   const [decisionNote, setDecisionNote] = useState('');
   const [loading, setLoading] = useState(true);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [manualHashInput, setManualHashInput] = useState('');
+  const [portalCheck, setPortalCheck] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -249,13 +253,79 @@ export default function AuthorityPanelPage() {
                     <div className="rounded-lg border border-sentinel-border bg-sentinel-bg/70 p-3">
                       <span className="flex items-center gap-1.5 font-semibold text-purple-300">
                         <Fingerprint className="h-3.5 w-3.5" />
-                        Chain of Custody SHA-256
+                        Original .eml Chain of Custody SHA-256
                       </span>
                       <p className="mt-1 break-all font-mono text-[11px] text-slate-200">
                         {detail.scan.sha256_hash}
                       </p>
                     </div>
                   )}
+
+                  {/* Portal Handoff SHA-256 Verification */}
+                  <div className="space-y-2 rounded-lg border border-purple-300 bg-purple-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-semibold text-purple-800">
+                        <Fingerprint className="h-3.5 w-3.5" />
+                        Portal Handoff SHA-256 Integrity
+                      </span>
+                      <Badge
+                        tone={
+                          (portalCheck || detail.portalIntegrity)?.verified
+                            ? 'success'
+                            : (portalCheck || detail.portalIntegrity)?.hasSeal
+                            ? 'danger'
+                            : 'neutral'
+                        }
+                      >
+                        {(portalCheck || detail.portalIntegrity)?.verified
+                          ? 'Verified (Unaltered)'
+                          : (portalCheck || detail.portalIntegrity)?.hasSeal
+                          ? 'Mismatch / Altered'
+                          : 'No Seal'}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-700">
+                      {(portalCheck || detail.portalIntegrity)?.integrityNote}
+                    </p>
+                    <p className="break-all font-mono text-[11px] text-blue-700">
+                      Expected Seal: {(portalCheck || detail.portalIntegrity)?.expectedSha256 || 'None'}
+                    </p>
+                    <p className="break-all font-mono text-[11px] text-purple-700">
+                      Computed Hash: {(portalCheck || detail.portalIntegrity)?.computedSha256 || 'N/A'}
+                    </p>
+                    <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                      <input
+                        type="text"
+                        value={manualHashInput}
+                        onChange={(e) => setManualHashInput(e.target.value)}
+                        placeholder="Optional: paste SHA-256 from sender to verify..."
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] text-slate-900 placeholder-slate-400 focus:border-purple-500 focus:outline-none"
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={verifyBusy}
+                        onClick={async () => {
+                          setVerifyBusy(true);
+                          setError('');
+                          try {
+                            const res = await verifyAuthorityCaseHash(
+                              detail.scan.investigation_id,
+                              manualHashInput.trim()
+                            );
+                            setPortalCheck(res);
+                          } catch (err) {
+                            setError(err.message || 'Failed to verify portal hash.');
+                          } finally {
+                            setVerifyBusy(false);
+                          }
+                        }}
+                      >
+                        <Fingerprint className="h-3.5 w-3.5 text-purple-400" />
+                        {verifyBusy ? 'Verifying...' : 'Verify Hash'}
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               </Card>
 

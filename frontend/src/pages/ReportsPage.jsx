@@ -696,11 +696,15 @@ export default function ReportsPage() {
                       setWorkflowNotice('');
                       setNotesSaveError('');
                       try {
-                        await reportCaseToOfficer(
+                        const res = await reportCaseToOfficer(
                           activeScan.investigationId,
                           'Submitted by user from Forensic Report.'
                         );
-                        setWorkflowNotice('Reported to Cyber Officer Queue.');
+                        setWorkflowNotice(
+                          res?.handoffSha256
+                            ? `Reported to Cyber Officer Queue. Portal SHA-256: ${res.handoffSha256}`
+                            : 'Reported to Cyber Officer Queue.'
+                        );
                         setStatus((prev) => (prev === 'Open' ? 'In Review' : prev));
                         const a = await fetchAuditLog(activeScan.investigationId);
                         setAuditLogs(a.items || []);
@@ -769,12 +773,16 @@ export default function ReportsPage() {
                         setWorkflowNotice('');
                         setNotesSaveError('');
                         try {
-                          await escalateCaseToAuthority(
+                          const res = await escalateCaseToAuthority(
                             activeScan.investigationId,
                             analystNotes.trim() || 'Escalated from Forensic Report for Authority review.'
                           );
                           setStatus('Escalated');
-                          setWorkflowNotice('Escalated to Authority / Department Panel.');
+                          setWorkflowNotice(
+                            res?.escalationSha256
+                              ? `Escalated to Authority Panel. Portal SHA-256: ${res.escalationSha256}`
+                              : 'Escalated to Authority / Department Panel.'
+                          );
                           const a = await fetchAuditLog(activeScan.investigationId);
                           setAuditLogs(a.items || []);
                         } catch (err) {
