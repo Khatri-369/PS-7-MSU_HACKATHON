@@ -75,6 +75,8 @@ export default function AuthorityPanelPage() {
   }, [loadEscalations]);
 
   useEffect(() => {
+    setPortalCheck(null);
+    setManualHashInput('');
     if (!selectedId) {
       setDetail(null);
       return;

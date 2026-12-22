@@ -217,8 +217,7 @@ export async function previewExpiredRecords(retentionDays) {
 }
 
 export async function purgeExpiredRecords(retentionDays) {
-  const qs = retentionDays ? `?retentionDays=${encodeURIComponent(retentionDays)}` : '';
-  const response = await apiClient.post(`/privacy/retention/purge${qs}`, {});
+  const response = await apiClient.post('/privacy/retention/purge', { retentionDays });
   return response.data;
 }
 
