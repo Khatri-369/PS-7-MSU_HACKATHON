@@ -181,6 +181,11 @@ Copy `frontend/.env.example` to `frontend/.env`:
 cp frontend/.env.example frontend/.env
 ```
 
+```powershell
+# Windows PowerShell
+Copy-Item frontend\.env.example frontend\.env
+```
+
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 ```
@@ -206,6 +211,8 @@ npm run dev
 ```
 
 Verify the backend is healthy by opening `http://localhost:5000/api/health`.
+
+> **Note:** To run without hot-reloading, use `npm start` in `backend/`. After running `npm run build` in `frontend/`, you can preview the production bundle with `npm run preview`.
 
 ### 5. Run Tests & Production Build
 
