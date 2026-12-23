@@ -1,5 +1,5 @@
 # MailSentinel – AI Email Threat Forensics
-
+MSU HACKATHON
 **Hackathon:** MSU Hack-A-Throne | **Problem Statement:** PS-7 (AI-Powered Email Threat Detection, GeoLocation & Forensic Intelligence Platform) | **Team:** TEC TITANS
 
 MailSentinel is an evidence-driven email threat detection and digital forensics platform designed for end-users, cyber analysts, and investigation authorities. It combines deterministic RFC 5322 header forensics, cryptographic chain of custody, URLhaus threat intelligence, live DNS/MX/SPF/DMARC resolution, approximate IP/ASN geolocation, Google Gemini AI analysis, campaign correlation, offline detection evaluation, and backend-enforced privacy and retention controls in one full-stack workspace.
