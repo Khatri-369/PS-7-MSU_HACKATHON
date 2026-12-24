@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
   ClipboardCheck,
   FileBarChart2,
@@ -26,6 +26,7 @@ import {
 } from '../../utils/statusStyles.js';
 
 export default function Sidebar({ mobileOpen, onClose }) {
+  const navigate = useNavigate();
   const [storedUser, setStoredUser] = useState(() => getStoredUser());
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
@@ -47,6 +48,8 @@ export default function Sidebar({ mobileOpen, onClose }) {
     localStorage.removeItem('mailsentinel_auth_user');
     setStoredUser(null);
     window.dispatchEvent(new Event('mailsentinel-auth-changed'));
+    onClose?.();
+    navigate('/login', { replace: true });
   }
 
   const role = storedUser?.role || 'user';

@@ -91,6 +91,85 @@ export function buildChainOfCustody({
 }
 
 /**
+ * Recursively sorts object keys so JSON serialization is deterministic across portals.
+ */
+export function canonicalizeForHash(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeForHash(item));
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      sorted[key] = canonicalizeForHash(value[key]);
+    }
+    return sorted;
+  }
+  return value ?? null;
+}
+
+/**
+ * Computes a deterministic SHA-256 hex digest of any JSON-serializable payload.
+ */
+export function computeCanonicalPayloadHash(payload) {
+  const canonicalJson = JSON.stringify(canonicalizeForHash(payload));
+  return crypto.createHash('sha256').update(canonicalJson, 'utf8').digest('hex');
+}
+
+/**
+ * Builds the canonical investigation snapshot used when transferring a case
+ * across portals (Analyst -> Officer Queue -> Authority Panel).
+ */
+export function buildPortalIntegritySnapshot(scan = {}, overrides = {}) {
+  const merged = { ...scan, ...overrides };
+  return {
+    investigation_id: merged.investigation_id || '',
+    sha256_hash: merged.sha256_hash || null,
+    sender: merged.sender || null,
+    subject: merged.subject || null,
+    risk_score: Number.isFinite(Number(merged.risk_score)) ? Number(merged.risk_score) : 0,
+    risk_category: merged.risk_category || 'LOW',
+    ai_classification: merged.ai_classification || null,
+    reported_note: merged.reported_note || null,
+    escalation_reason: merged.escalation_reason || null,
+  };
+}
+
+/**
+ * Verifies a portal handoff snapshot against an expected SHA-256 hex digest.
+ */
+export function verifyPortalPayloadHash({ snapshot, expectedSha256 }) {
+  const normalizedExpected = String(expectedSha256 || '').trim().toLowerCase();
+  if (!SHA256_HEX_REGEX.test(normalizedExpected)) {
+    return {
+      validRequest: false,
+      verified: false,
+      match: false,
+      error: 'Expected SHA-256 hash must be a 64-character hexadecimal string.',
+    };
+  }
+
+  const computedSha256 = computeCanonicalPayloadHash(snapshot);
+  const computedBuf = Buffer.from(computedSha256, 'hex');
+  const expectedBuf = Buffer.from(normalizedExpected, 'hex');
+  const match =
+    computedBuf.length === expectedBuf.length &&
+    crypto.timingSafeEqual(computedBuf, expectedBuf);
+
+  return {
+    validRequest: true,
+    verified: match,
+    match,
+    algorithm: 'SHA-256',
+    computedSha256,
+    expectedSha256: normalizedExpected,
+    verifiedAt: new Date().toISOString(),
+    integrityNote: match
+      ? 'Portal handoff SHA-256 verified: investigation details match the sealed record from the previous portal.'
+      : 'Portal handoff SHA-256 mismatch: investigation details were modified after the previous portal sealed this case.',
+  };
+}
+
+/**
  * Verifies an uploaded byte buffer against an expected SHA-256 hex digest using constant-time comparison.
  */
 export function verifyEvidenceIntegrity({ buffer, expectedSha256 }) {

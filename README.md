@@ -39,7 +39,12 @@
 > - **Cyber Officer (`analyst`)** — Triages user-reported cases (with masked reporter PII), updates analyst notes & status, inspects Threat Intelligence & Evaluation dashboards, verifies hashes, and escalates high-risk cases to Authority.
 > - **Authority Dept (`authority`)** — Reviews only escalated cases, verifies original `.eml` & portal-handoff SHA-256 seals, inspects the immutable audit trail, and records final official decisions.
 >
-> *For self-hosted Supabase setups, sign up normally and update `public.users.role` to `'analyst'` or `'authority'` in the Supabase SQL Editor (least-privilege by design — public signups never self-assign elevated roles).*
+> *For self-hosted Supabase setups, sign up normally and promote elevated roles in the Supabase SQL Editor (least-privilege by design — public signups never self-assign elevated roles):*
+
+```sql
+UPDATE public.users SET role = 'analyst' WHERE email = 'officer@example.com';
+UPDATE public.users SET role = 'authority' WHERE email = 'authority@example.com';
+```
 
 <br/>
 
@@ -351,6 +356,7 @@ Measured directly from the **real deterministic MailSentinel pipeline** (`mailpa
 | `1-phishing-microsoft.eml` | Synthetic credential phishing with brand lookalike domain, `From`/`Reply-To` mismatch, and failed SPF/DMARC |
 | `2-bec-wire-fraud.eml` | Synthetic Business Email Compromise payment-diversion sample with urgent wire instructions and external `Reply-To` |
 | `3-legitimate-update.eml` | Synthetic benign documentation update with passing SPF/DKIM/DMARC claims |
+| `4-demo-portal-handoff-phishing.eml` | End-to-end sample for testing User → Officer → Authority handoff and cross-portal SHA-256 hash verification |
 
 <br/>
 
@@ -532,9 +538,11 @@ npm run dev
 | `GET` | `/api/emails/:investigationId/audit-log` | Authorized | View immutable `investigation_audit_logs` |
 | `GET` | `/api/officer/cases` | Officer/Authority | List user-reported + officer-owned cases (PII masked) |
 | `GET` | `/api/officer/cases/:investigationId` | Officer/Authority | Load Officer Queue case detail |
+| `POST` | `/api/officer/cases/:investigationId/verify-hash` | Officer/Authority | Cross-portal SHA-256 verification (Officer) |
 | `POST` | `/api/officer/cases/:investigationId/escalate` | Officer/Authority | Escalate case to Authority Department |
 | `GET` | `/api/authority/escalations` | Authority | List escalated cases awaiting official decision |
 | `GET` | `/api/authority/escalations/:investigationId` | Authority | Load escalated case dossier |
+| `POST` | `/api/authority/escalations/:investigationId/verify-hash` | Authority | Cross-portal SHA-256 verification (Authority) |
 | `POST` | `/api/authority/escalations/:investigationId/decision` | Authority | Record official decision & append audit log |
 
 ### Campaign Correlation, Evaluation & Privacy
@@ -607,16 +615,17 @@ PS-7-MSU_HACKATHON/
 │   ├── 📂 src/
 │   │   ├── 📂 components/                   # common, dashboard, forensics, layout (Sidebar, AuthModal)
 │   │   ├── 📂 data/                         # demoSampleEmails.js
-│   │   ├── 📂 pages/                        # 11 pages (Dashboard, Scanner, Analysis, History, Officer,
+│   │   ├── 📂 pages/                        # 12 pages (Login, Dashboard, Scanner, Analysis, History, Officer,
 │   │   │                                    # Authority, Threat Intel, Campaigns, Evaluation, Reports, Settings)
 │   │   ├── 📂 services/                     # apiClient.js, emailApi.js
 │   │   ├── 📂 utils/                        # forensicPdfExport.js, investigationData.js, scanSession.js, statusStyles.js
 │   │   ├── App.jsx
 │   │   └── main.jsx
+│   ├── vercel.json                          # Vercel SPA routing config
 │   ├── .env.example
 │   └── package.json
 │
-├── 📂 demo-emails/                          # Safe synthetic .eml test fixtures (3 samples)
+├── 📂 demo-emails/                          # Safe synthetic .eml test fixtures (4 samples)
 ├── 📂 supabase/migrations/                  # 004_privacy_retention_policies.sql
 ├── MailSentinel_HackAThrone_Presentation.pptx
 └── README.md                                # You are here! 📍

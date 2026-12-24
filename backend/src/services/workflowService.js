@@ -1,6 +1,13 @@
 import { getSupabaseClient } from '../config/supabase.js';
 import { AppError } from '../middleware/errorHandler.js';
+import {
+  buildPortalIntegritySnapshot,
+  computeCanonicalPayloadHash,
+  verifyPortalPayloadHash,
+} from './chainOfCustodyService.js';
 import { sanitizePostgrestSearchTerm } from './supabaseService.js';
+
+const PORTAL_HASH_TAG_REGEX = /\[PORTAL_SHA256:([a-f0-9]{64})\]/i;
 
 export const ALLOWED_DEPARTMENT_DECISIONS = new Set([
   'Under Department Review',
@@ -62,6 +69,58 @@ async function appendAuditLog(client, entry) {
   }
 }
 
+function extractLatestPortalSeal(auditLogs = []) {
+  for (const log of auditLogs) {
+    if (!['ESCALATED_TO_AUTHORITY', 'REPORTED_TO_OFFICER'].includes(log.action)) {
+      continue;
+    }
+    const match = String(log.note || '').match(PORTAL_HASH_TAG_REGEX);
+    if (match) {
+      return {
+        action: log.action,
+        sealedAt: log.created_at || null,
+        sealedByRole: log.actor_role || null,
+        expectedSha256: match[1].toLowerCase(),
+      };
+    }
+  }
+  return null;
+}
+
+function evaluatePortalIntegrity(scan, auditLogs = [], overrideExpected = '') {
+  const seal = extractLatestPortalSeal(auditLogs);
+  const expectedSha256 = String(overrideExpected || seal?.expectedSha256 || '').trim();
+  const snapshot = buildPortalIntegritySnapshot(scan);
+  const computedSha256 = computeCanonicalPayloadHash(snapshot);
+
+  if (!expectedSha256) {
+    return {
+      hasSeal: false,
+      verified: false,
+      match: false,
+      algorithm: 'SHA-256',
+      computedSha256,
+      expectedSha256: null,
+      action: null,
+      verifiedAt: new Date().toISOString(),
+      integrityNote: 'No portal handoff SHA-256 seal was recorded for this case yet.',
+    };
+  }
+
+  const check = verifyPortalPayloadHash({ snapshot, expectedSha256 });
+  if (!check.validRequest) {
+    throw new AppError(check.error, 400, 'INVALID_SHA256');
+  }
+
+  return {
+    hasSeal: true,
+    action: seal?.action || 'MANUAL_CHECK',
+    sealedAt: seal?.sealedAt || null,
+    sealedByRole: seal?.sealedByRole || null,
+    ...check,
+  };
+}
+
 async function loadCaseDetailsByScanRow(client, scan, viewerId) {
   const [headersRes, urlsRes, findingsRes, notesRes, auditRes, reportRes] = await Promise.all([
     client.from('email_headers').select('*').eq('scan_id', scan.id).maybeSingle(),
@@ -88,14 +147,18 @@ async function loadCaseDetailsByScanRow(client, scan, viewerId) {
       .maybeSingle(),
   ]);
 
+  const auditLogs = auditRes.data || [];
+  const portalIntegrity = evaluatePortalIntegrity(scan, auditLogs);
+
   return {
     scan: redactCrossUserFields(scan, viewerId),
     headers: headersRes.data || null,
     urls: urlsRes.data || [],
     findings: findingsRes.data || [],
     analystNote: notesRes.data || null,
-    auditLogs: auditRes.data || [],
+    auditLogs,
     reportPayload: reportRes.data?.report_payload || null,
+    portalIntegrity,
   };
 }
 
@@ -110,7 +173,9 @@ export async function reportCaseToOfficer(user, investigationId, { note = '' } =
 
   const { data: scan, error: findErr } = await client
     .from('email_scans')
-    .select('id, investigation_id, user_id, investigation_status, reported_to_officer')
+    .select(
+      'id, investigation_id, user_id, sha256_hash, sender, subject, risk_score, risk_category, ai_classification, investigation_status, reported_to_officer, escalation_reason'
+    )
     .eq('user_id', user.id)
     .eq('investigation_id', investigationId)
     .single();
@@ -124,17 +189,23 @@ export async function reportCaseToOfficer(user, investigationId, { note = '' } =
       investigationId: scan.investigation_id,
       reportedToOfficer: true,
       alreadyReported: true,
+      handoffSha256: computeCanonicalPayloadHash(buildPortalIntegritySnapshot(scan)),
     };
   }
 
   const now = new Date().toISOString();
+  const nextStatus = scan.investigation_status === 'Open' ? 'In Review' : scan.investigation_status;
+  const handoffSha256 = computeCanonicalPayloadHash(
+    buildPortalIntegritySnapshot(scan, { reported_note: safeNote || null })
+  );
+
   const { error: updErr } = await client
     .from('email_scans')
     .update({
       reported_to_officer: true,
       reported_at: now,
       reported_note: safeNote || null,
-      investigation_status: scan.investigation_status === 'Open' ? 'In Review' : scan.investigation_status,
+      investigation_status: nextStatus,
     })
     .eq('id', scan.id)
     .eq('user_id', user.id);
@@ -143,6 +214,7 @@ export async function reportCaseToOfficer(user, investigationId, { note = '' } =
     throw new AppError(`Failed to report case to officer: ${updErr.message}`, 500, 'DB_REPORT_OFFICER_ERROR');
   }
 
+  const baseNote = safeNote || 'User reported suspicious email to Cyber Officer Queue.';
   await appendAuditLog(client, {
     scanId: scan.id,
     actorId: user.id,
@@ -150,15 +222,16 @@ export async function reportCaseToOfficer(user, investigationId, { note = '' } =
     actorRole: user.role || 'user',
     action: 'REPORTED_TO_OFFICER',
     previousStatus: scan.investigation_status,
-    newStatus: scan.investigation_status === 'Open' ? 'In Review' : scan.investigation_status,
-    note: safeNote || 'User reported suspicious email to Cyber Officer Queue.',
+    newStatus: nextStatus,
+    note: `${baseNote} [PORTAL_SHA256:${handoffSha256}]`,
   });
 
   return {
     investigationId: scan.investigation_id,
     reportedToOfficer: true,
     reportedAt: now,
-    investigationStatus: scan.investigation_status === 'Open' ? 'In Review' : scan.investigation_status,
+    investigationStatus: nextStatus,
+    handoffSha256,
   };
 }
 
@@ -283,7 +356,9 @@ export async function escalateCaseToAuthority(
 
   const { data: scan, error: findErr } = await client
     .from('email_scans')
-    .select('id, investigation_id, user_id, investigation_status, reported_to_officer')
+    .select(
+      'id, investigation_id, user_id, sha256_hash, sender, subject, risk_score, risk_category, ai_classification, investigation_status, reported_to_officer, reported_note'
+    )
     .eq('investigation_id', investigationId)
     .or(`reported_to_officer.eq.true,user_id.eq.${officer.id}`)
     .single();
@@ -293,6 +368,10 @@ export async function escalateCaseToAuthority(
   }
 
   const now = new Date().toISOString();
+  const escalationSha256 = computeCanonicalPayloadHash(
+    buildPortalIntegritySnapshot(scan, { escalation_reason: safeReason })
+  );
+
   const { error: updErr } = await client
     .from('email_scans')
     .update({
@@ -317,7 +396,7 @@ export async function escalateCaseToAuthority(
     action: 'ESCALATED_TO_AUTHORITY',
     previousStatus: scan.investigation_status,
     newStatus: 'Escalated',
-    note: safeReason,
+    note: `${safeReason} [PORTAL_SHA256:${escalationSha256}]`,
   });
 
   return {
@@ -326,6 +405,7 @@ export async function escalateCaseToAuthority(
     escalatedAt: now,
     investigationStatus: 'Escalated',
     departmentDecision: 'Under Department Review',
+    escalationSha256,
   };
 }
 
@@ -532,4 +612,50 @@ export async function getAuditTrail(user, investigationId, clientOverride = null
   }
 
   return logs || [];
+}
+
+/**
+ * Verifies the SHA-256 portal handoff seal for an investigation in Officer Queue or Authority Panel.
+ */
+export async function verifyPortalTransferHash(
+  viewer,
+  investigationId,
+  { expectedSha256 = '', scope = 'officer' } = {},
+  clientOverride = null
+) {
+  const client = ensureClient(clientOverride);
+  if (!viewer?.id) throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
+
+  let query = client
+    .from('email_scans')
+    .select('*')
+    .eq('investigation_id', investigationId);
+
+  if (scope === 'authority') {
+    if (viewer.role !== 'authority') {
+      throw new AppError('Authority / Department role required.', 403, 'FORBIDDEN_ROLE');
+    }
+    query = query.eq('escalated_to_authority', true);
+  } else {
+    if (!['analyst', 'authority'].includes(viewer.role)) {
+      throw new AppError('Cyber Officer role required.', 403, 'FORBIDDEN_ROLE');
+    }
+    query = query.or(`reported_to_officer.eq.true,user_id.eq.${viewer.id}`);
+  }
+
+  const { data: scan, error } = await query.single();
+  if (error || !scan) {
+    throw new AppError(`Investigation ${investigationId} not found.`, 404, 'INVESTIGATION_NOT_FOUND');
+  }
+
+  const { data: auditLogs } = await client
+    .from('investigation_audit_logs')
+    .select('*')
+    .eq('scan_id', scan.id)
+    .order('created_at', { ascending: false });
+
+  return {
+    investigationId: scan.investigation_id,
+    ...evaluatePortalIntegrity(scan, auditLogs || [], expectedSha256),
+  };
 }

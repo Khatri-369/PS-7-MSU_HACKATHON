@@ -6,9 +6,12 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   buildChainOfCustody,
+  buildPortalIntegritySnapshot,
+  computeCanonicalPayloadHash,
   computeSha256,
   sanitizeOriginalFilename,
   verifyEvidenceIntegrity,
+  verifyPortalPayloadHash,
 } from '../src/services/chainOfCustodyService.js';
 import { scanEmlFile } from '../src/services/emailParserService.js';
 
@@ -137,4 +140,38 @@ test('scanEmlFile parses .eml with leading blank lines while preserving raw SHA-
   assert.equal(result.subject, 'URGENT: Your Bank Account Will Be Suspended');
   assert.equal(result.chainOfCustody.originalFileHash, expectedHash);
   assert.ok(result.urls.includes('http://example.com/account-verification'));
+});
+
+test('portal handoff SHA-256 verifies unaltered case details and detects tampering', () => {
+  const snapshot = buildPortalIntegritySnapshot({
+    investigation_id: 'MS-INV-20261221-TEST01',
+    sha256_hash: 'a'.repeat(64),
+    sender: 'attacker@evil.xyz',
+    subject: 'Urgent Wire Transfer',
+    risk_score: 92,
+    risk_category: 'CRITICAL',
+    ai_classification: 'PHISHING',
+    reported_note: 'Submitted by user',
+    escalation_reason: 'High-risk BEC confirmed',
+  });
+
+  const sealedHash = computeCanonicalPayloadHash(snapshot);
+  assert.match(sealedHash, /^[a-f0-9]{64}$/);
+
+  const valid = verifyPortalPayloadHash({ snapshot, expectedSha256: sealedHash });
+  assert.equal(valid.verified, true);
+  assert.equal(valid.match, true);
+
+  // Simulate tampering of risk_score between portals
+  const tamperedSnapshot = buildPortalIntegritySnapshot({
+    ...snapshot,
+    risk_score: 10,
+    risk_category: 'LOW',
+  });
+  const tampered = verifyPortalPayloadHash({
+    snapshot: tamperedSnapshot,
+    expectedSha256: sealedHash,
+  });
+  assert.equal(tampered.verified, false);
+  assert.equal(tampered.match, false);
 });

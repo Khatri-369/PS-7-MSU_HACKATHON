@@ -220,3 +220,19 @@ export async function purgeExpiredRecords(retentionDays) {
   const response = await apiClient.post('/privacy/retention/purge', { retentionDays });
   return response.data;
 }
+
+export async function verifyOfficerCaseHash(investigationId, expectedSha256 = '') {
+  const response = await apiClient.post(
+    `/officer/cases/${encodeURIComponent(investigationId)}/verify-hash`,
+    expectedSha256 ? { expectedSha256 } : {}
+  );
+  return response.data;
+}
+
+export async function verifyAuthorityCaseHash(investigationId, expectedSha256 = '') {
+  const response = await apiClient.post(
+    `/authority/escalations/${encodeURIComponent(investigationId)}/verify-hash`,
+    expectedSha256 ? { expectedSha256 } : {}
+  );
+  return response.data;
+}
