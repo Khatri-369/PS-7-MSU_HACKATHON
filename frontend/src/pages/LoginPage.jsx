@@ -181,7 +181,7 @@ export default function LoginPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="mb-2.5 text-center text-xs font-medium text-slate-500">
-            Quick-fill demo account (enter your demo password above)
+            Demo accounts (click to auto-fill email &amp; password)
           </p>
           <div className="grid gap-2 sm:grid-cols-3">
             {[
@@ -195,8 +195,9 @@ export default function LoginPage() {
                 onClick={() => {
                   setTab('login');
                   setEmail(acct.email);
+                  setPassword('MailSentinel@2026');
                   setError('');
-                  setNotice(`Selected ${acct.name} (${acct.role}). Enter password to sign in.`);
+                  setNotice(`Selected ${acct.name} (${acct.role}). Click Sign In to continue.`);
                 }}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-left transition-colors hover:border-blue-400 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
