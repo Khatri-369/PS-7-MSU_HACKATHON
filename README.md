@@ -184,7 +184,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Real-time workspace telemetry (`Workspace Live`, `System Online`), KPI cards, Threat Distribution donut chart, and Recent Activity feed.*
 
-![MailSentinel - Security Overview Dashboard](./frontend/public/screenshots/01-dashboard-overview.png)
+![MailSentinel - Security Overview Dashboard](./public/screenshot/01-dashboard-overview.png)
 
 ---
 
@@ -192,7 +192,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Persisted investigation table showing Investigation ID, subject/sender, risk badge, workflow status, timestamp, and one-click `Inspect`.*
 
-![MailSentinel - Dashboard Recent Email Investigations](./frontend/public/screenshots/02-dashboard-investigations.png)
+![MailSentinel - Dashboard Recent Email Investigations](./public/screenshot/02-dashboard-investigations.png)
 
 ---
 
@@ -200,7 +200,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Guided Demonstration Mode (LOW / MEDIUM / CRITICAL safe `.eml` fixtures) alongside 3 ingestion tabs: `.eml File`, `Paste Text / Headers`, and `Screenshot (AI Vision)`.*
 
-![MailSentinel - Multi-Mode Email Scanner](./frontend/public/screenshots/03-email-scanner.png)
+![MailSentinel - Multi-Mode Email Scanner](./public/screenshot/03-email-scanner.png)
 
 ---
 
@@ -208,7 +208,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Plain-language risk summary (`Danger: Likely Phishing / Fraud Email`) explaining flagged reasons, risky links, safe next steps, and Cyber Officer report confirmation.*
 
-![MailSentinel - Threat Analysis Safety Check](./frontend/public/screenshots/04-threat-analysis.png)
+![MailSentinel - Threat Analysis Safety Check](./public/screenshot/04-threat-analysis.png)
 
 ---
 
@@ -216,7 +216,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Paginated, searchable archive scoped to the signed-in user with filters for classification, min/max risk score, and date range.*
 
-![MailSentinel - Investigation History](./frontend/public/screenshots/05-investigation-history.png)
+![MailSentinel - Investigation History](./public/screenshot/05-investigation-history.png)
 
 ---
 
@@ -224,7 +224,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Explainable IOC clustering with explicit non-attribution disclaimer, cluster KPIs, and interactive SVG graph linking shared sender domain `micr0soft-security-check.xyz` (`Score 43/100`).*
 
-![MailSentinel - Campaign Intelligence](./frontend/public/screenshots/06-campaign-intelligence.png)
+![MailSentinel - Campaign Intelligence](./public/screenshot/06-campaign-intelligence.png)
 
 ---
 
@@ -232,7 +232,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Strict empty-state guard ensuring forensic dossiers are generated exclusively from real scanned evidence — never fabricated.*
 
-![MailSentinel - Forensic Report Empty State](./frontend/public/screenshots/07-reports.png)
+![MailSentinel - Forensic Report Empty State](./public/screenshot/07-reports.png)
 
 ---
 
@@ -240,7 +240,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Server-enforced PII masking & preview preferences, configurable retention window (`30/90/180/365` days), expired-record preview/purge, and live backend endpoint badge.*
 
-![MailSentinel - Settings and Privacy Retention](./frontend/public/screenshots/08-settings-privacy.png)
+![MailSentinel - Settings and Privacy Retention](./public/screenshot/08-settings-privacy.png)
 
 ---
 
@@ -250,7 +250,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Role-gated queue displaying user-reported cases (with `Reporter PII masked`) alongside officer scans, status filter chips, `Verify Hash`, `Report`, and `Escalate` actions.*
 
-![MailSentinel - Cyber Officer Queue](./frontend/public/screenshots/09-officer-queue.png)
+![MailSentinel - Cyber Officer Queue](./public/screenshot/09-officer-queue.png)
 
 ---
 
@@ -258,7 +258,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Deduplicated live watchlist aggregating observed `Sender Domain`, `URL`, `Domain`, and public `IPv4` indicators with source provenance and status badges.*
 
-![MailSentinel - Threat Intelligence Watchlist](./frontend/public/screenshots/10-threat-intelligence.png)
+![MailSentinel - Threat Intelligence Watchlist](./public/screenshot/10-threat-intelligence.png)
 
 ---
 
@@ -266,7 +266,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Offline evaluation of the real deterministic pipeline against the zero-PII synthetic corpus — showing Confusion Matrix, Precision, Recall, F1, False Positive Rate, and average processing time.*
 
-![MailSentinel - Detection Evaluation Dashboard](./frontend/public/screenshots/11-evaluation-dashboard.png)
+![MailSentinel - Detection Evaluation Dashboard](./public/screenshot/11-evaluation-dashboard.png)
 
 ---
 
@@ -276,7 +276,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Displays only escalated high-risk cases with Officer justification, original `.eml` SHA-256 digest, and portal handoff SHA-256 integrity verification (`Verified (Unaltered)`).*
 
-![MailSentinel - Authority Escalation Panel](./frontend/public/screenshots/12-authority-panel.png)
+![MailSentinel - Authority Escalation Panel](./public/screenshot/12-authority-panel.png)
 
 ---
 
@@ -284,7 +284,7 @@ All screenshots below are captured directly from the live deployed application a
 
 *Decision recording controls paired with the append-only audit log tracking every role transition (`REPORTED_TO_OFFICER` → `ESCALATED_TO_AUTHORITY`) with timestamps and seal hashes.*
 
-![MailSentinel - Official Decision and Immutable Audit Trail](./frontend/public/screenshots/13-authority-audit-trail.png)
+![MailSentinel - Official Decision and Immutable Audit Trail](./public/screenshot/13-authority-audit-trail.png)
 
 <br/>
 
@@ -598,20 +598,6 @@ PS-7-MSU_HACKATHON/
 │   └── package.json
 │
 ├── 📂 frontend/                             # React 19 + Vite + Tailwind CSS UI
-│   ├── 📂 public/screenshots/               # 13 live UI screenshots (01–13)
-│   │   ├── 01-dashboard-overview.png
-│   │   ├── 02-dashboard-investigations.png
-│   │   ├── 03-email-scanner.png
-│   │   ├── 04-threat-analysis.png
-│   │   ├── 05-investigation-history.png
-│   │   ├── 06-campaign-intelligence.png
-│   │   ├── 07-reports.png
-│   │   ├── 08-settings-privacy.png
-│   │   ├── 09-officer-queue.png
-│   │   ├── 10-threat-intelligence.png
-│   │   ├── 11-evaluation-dashboard.png
-│   │   ├── 12-authority-panel.png
-│   │   └── 13-authority-audit-trail.png
 │   ├── 📂 src/
 │   │   ├── 📂 components/                   # common, dashboard, forensics, layout (Sidebar, AuthModal)
 │   │   ├── 📂 data/                         # demoSampleEmails.js
@@ -625,6 +611,20 @@ PS-7-MSU_HACKATHON/
 │   ├── .env.example
 │   └── package.json
 │
+├── 📂 public/screenshot/                    # 13 live UI screenshots for README (01–13)
+│   ├── 01-dashboard-overview.png
+│   ├── 02-dashboard-investigations.png
+│   ├── 03-email-scanner.png
+│   ├── 04-threat-analysis.png
+│   ├── 05-investigation-history.png
+│   ├── 06-campaign-intelligence.png
+│   ├── 07-reports.png
+│   ├── 08-settings-privacy.png
+│   ├── 09-officer-queue.png
+│   ├── 10-threat-intelligence.png
+│   ├── 11-evaluation-dashboard.png
+│   ├── 12-authority-panel.png
+│   └── 13-authority-audit-trail.png
 ├── 📂 demo-emails/                          # Safe synthetic .eml test fixtures (4 samples)
 ├── 📂 supabase/migrations/                  # 004_privacy_retention_policies.sql
 ├── MailSentinel_HackAThrone_Presentation.pptx
